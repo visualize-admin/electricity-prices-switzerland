@@ -273,25 +273,41 @@ annotations and outliers.
 There are two complementary story groups:
 
 - `Charts/TanStack/*` — the reusable chart scenes with the shared fixtures.
-- `Charts/TanStack Parity/*` — the old hand-built implementation on the left
-  and the TanStack implementation on the right, with the same fixture object
-  passed to both sides. The parity groups are line, dots and stacked bars,
-  detail charts (grouped bars/range/histogram) and price distribution. The
-  legacy copies live under `src/components/charts-generic/legacy/` and are
-  imported only by parity stories/tests, never by production code.
+- `Charts/TanStack Parity/*` — the same production component rendered twice,
+  once with `renderer="legacy"` and once with `renderer="tanstack"`, using the
+  same fixture object. The parity groups are line, progress-over-time, dots and
+  stacked bars. They use the real implementations from the production modules;
+  there are no Storybook-only copies.
 
 The parity surface is the quickest way to spot geometry, spacing, label and
 tooltip drift during review. It is a reference harness, not a second
 production path.
 
+## Renderer switch
+
+Every migrated chart is split into a `*-legacy` and a `*-tanstack` module with
+the original path acting as the adapter. The adapter reads the
+`tanstackCharts` flag (default off) and renders the legacy implementation, so
+the migration can land incrementally and roll back with a flag flip:
+
+```tsx
+// src/components/charts-generic/chart-renderer.tsx
+export type ChartRenderer = "legacy" | "tanstack";
+export const useResolvedChartRenderer = (override?: ChartRenderer) =>
+  override ?? (useFlag("tanstackCharts") ? "tanstack" : "legacy");
+```
+
+Stories and tests pass `renderer` explicitly when they need a fixed side.
+Application call sites omit it and follow the flag.
+
 ## Current conversion status
 
-The production paths for price evolution, progress-over-time lines, latest-year
+The TanStack scenes for price evolution, progress-over-time lines, latest-year
 dot plots, power-stability stacked bars, price-component grouped bars, canton
 range plots, price distribution histograms and the merged price distribution
-card now use TanStack Charts (or the price-distribution reference chart where
-its custom mark is required). Maps and the exploratory sunshine/visx notebook
-remain on their existing renderer.
+card are implemented and available through the renderer adapter. Production
+still defaults to the legacy renderer until `tanstackCharts` is enabled. Maps
+and the exploratory sunshine/visx notebook remain on their existing renderer.
 
 ## Conversion notes: what was hard to port
 
@@ -468,11 +484,11 @@ These are the decisions that mattered most when moving them to TanStack Charts.
 
 ### Parity harness
 
-The `Charts/TanStack Parity/*` stories render the restored pre-conversion
-implementation next to the new scene with the same fixture. They are useful for
-finding exactly the kind of drift described above. They are not a production
-fallback: the legacy copies under `src/components/charts-generic/legacy/` are
-Storybook-only.
+The `Charts/TanStack Parity/*` stories render the production component twice
+with the same fixture, once through the legacy renderer and once through the
+TanStack renderer. They are useful for finding exactly the kind of drift
+described above. Both sides are real production implementations; the adapter
+is the only switch.
 
 The parity tests assert structure, finite geometry and the presence of the same
 fixture in both panels. They cannot assert pixel equality; final visual review
