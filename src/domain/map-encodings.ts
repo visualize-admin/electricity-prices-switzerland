@@ -6,7 +6,9 @@ import { chartPalette } from "src/themes/palette";
 
 type ThresholdCoeffs = [number, number, number, number];
 
-const createThresholdsAroundMedian = (
+export const DEFAULT_THRESHOLD_COEFFS: ThresholdCoeffs = [0.85, 0.95, 1.05, 1.15];
+
+export const createThresholdsAroundMedian = (
   medianValue: number | undefined,
   coeffs: ThresholdCoeffs
 ) => {
@@ -73,7 +75,7 @@ const makeThresholdEncoding: (
 
 export const createEncodings = (palette: string[]) => {
   const defaultThresholdEncoding = makeThresholdEncoding(
-    [0.85, 0.95, 1.05, 1.15],
+    DEFAULT_THRESHOLD_COEFFS,
     palette
   );
 

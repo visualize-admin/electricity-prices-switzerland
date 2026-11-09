@@ -11,6 +11,7 @@ import {
   YPlacement,
 } from "src/components/charts-generic/interaction/tooltip";
 import { Margins } from "src/components/charts-generic/use-width";
+import { tooltipCardSx } from "src/themes/tooltip";
 
 type TooltipBoxProps = {
   x: number | undefined;
@@ -31,7 +32,13 @@ type TooltipChromeProps = {
   sx?: BoxProps["sx"];
 };
 
-const TooltipBox = forwardRef<HTMLDivElement, TooltipChromeProps>(
+/**
+ * The visual card of a chart tooltip: shared padding, background, radius,
+ * shadow and pointer triangle. Position it with `TooltipBoxPositioned`, or
+ * render it inside a surface that already owns positioning, such as the
+ * TanStack Charts tooltip body.
+ */
+export const TooltipCard = forwardRef<HTMLDivElement, TooltipChromeProps>(
   ({ placement, children, interactive = false, sx }, ref) => {
     const { classes } = useTooltipStyles({ placement });
 
@@ -50,7 +57,7 @@ const TooltipBox = forwardRef<HTMLDivElement, TooltipChromeProps>(
         {children}
       </Box>
     );
-  }
+  },
 );
 
 export const TooltipBoxPositioned = forwardRef<HTMLDivElement, TooltipBoxProps>(
@@ -58,7 +65,7 @@ export const TooltipBoxPositioned = forwardRef<HTMLDivElement, TooltipBoxProps>(
     const { classes } = useTooltipStyles({ placement, position: "fixed" });
 
     const [anchorBounds, setAnchorBounds] = React.useState<DOMRect | null>(
-      null
+      null,
     );
     const anchorRef = React.useRef<HTMLDivElement>(null);
 
@@ -116,15 +123,15 @@ export const TooltipBoxPositioned = forwardRef<HTMLDivElement, TooltipBoxProps>(
                 ...style,
               }}
             >
-              <TooltipBox placement={placement} interactive={interactive}>
+              <TooltipCard placement={placement} interactive={interactive}>
                 {children}
-              </TooltipBox>
+              </TooltipCard>
             </Box>,
-            document.body
+            document.body,
           )}
       </>
     );
-  }
+  },
 );
 
 const useTooltipStyles = tss
@@ -147,7 +154,6 @@ const useTooltipStyles = tss
           zIndex: theme.zIndex.tooltip,
           position,
           pointerEvents: "none",
-          boxShadow: theme.shadows[4],
           ...(hideWhenScrollLocked
             ? {
                 // Hide map tooltips when Vaul locks scroll (mobile drawer already
@@ -159,11 +165,8 @@ const useTooltipStyles = tss
             : null),
         },
         tooltipBox: {
-          padding: theme.spacing(3, 4),
-          borderRadius: 0.5,
+          ...tooltipCardSx(theme),
           pointerEvents: "none" as const,
-          backgroundColor: theme.palette.background.paper,
-          filter: `drop-shadow(${theme.shadows?.[6]})`,
 
           "&::before": {
             content: "''",
@@ -186,7 +189,7 @@ const useTooltipStyles = tss
           },
         },
       };
-    }
+    },
   );
 
 export const TooltipBoxWithoutChartState = ({
@@ -223,8 +226,8 @@ const mxYOffset = (yAnchor: number, p: TooltipPlacement) =>
   p.y === "top"
     ? yAnchor - TRIANGLE_SIZE - TOOLTIP_OFFSET
     : p.y === "bottom"
-    ? yAnchor + TRIANGLE_SIZE + TOOLTIP_OFFSET
-    : yAnchor;
+      ? yAnchor + TRIANGLE_SIZE + TOOLTIP_OFFSET
+      : yAnchor;
 
 // tooltip translation
 const mkTranslation = (p: TooltipPlacement) =>
@@ -239,8 +242,8 @@ const mkXTranslation = (xP: XPlacement, yP: YPlacement): XTranslation => {
     return xP === "left"
       ? `calc(-100% - ${TRIANGLE_SIZE + TOOLTIP_OFFSET}px)`
       : xP === "center"
-      ? "-50%"
-      : `${TRIANGLE_SIZE + TOOLTIP_OFFSET}px`;
+        ? "-50%"
+        : `${TRIANGLE_SIZE + TOOLTIP_OFFSET}px`;
   }
 };
 const mkYTranslation = (yP: YPlacement): YTranslation =>
