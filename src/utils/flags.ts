@@ -28,6 +28,13 @@ const specs = {
   /** Show sunshine specific UI */
   sunshine: {},
 
+  /**
+   * Render the migrated charts with the TanStack scenes instead of the
+   * hand-built D3 charts. The legacy renderer stays available as the default
+   * fallback until the migration is finished.
+   */
+  tanstackCharts: {},
+
   /** Shows coverage ratio in map tooltips */
   coverageRatio: {},
 
