@@ -13,7 +13,8 @@ responses and writes one module per operation to
 
 - `variables`: what the page asked for, for reference.
 - `data`: the response, typed with the generated query type. After a schema
-  change, `tsc` points at the mocks to re-record.
+  change, `tsc` points at the mocks to re-record. Enums are recorded as
+  strings, so a component that expects the exact query type needs a cast.
 
 `--operation` keeps only that operation (repeatable). Without it, every
 operation of the page is recorded. Queries answered by the server-side render

@@ -51,11 +51,12 @@ const toModule = (url: string, { operationName, variables, data }: Recorded) =>
   `// Recorded from ${url}
 // by \`pnpm mocks:graphql\`. Re-record instead of editing by hand.
 import type { ${operationName}Query } from "src/graphql/queries";
+import type { EnumsAsStrings } from "src/mocks/graphql/enums-as-strings";
 
 /** @knipignore */
 export const variables = ${JSON.stringify(variables, null, 2)};
 
-export const data: ${operationName}Query = ${JSON.stringify(
+export const data: EnumsAsStrings<${operationName}Query> = ${JSON.stringify(
     // urql adds __typename everywhere but at the root
     { __typename: "Query", ...(data as object) },
     null,
