@@ -1,5 +1,7 @@
 import { Box } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Provider } from "urql";
+import { fromValue, never } from "wonka";
 
 import {
   EnergyPricesMap,
@@ -8,52 +10,55 @@ import {
 import { Loading } from "src/components/hint";
 import { MapProvider } from "src/components/map-context";
 import { useGeoData } from "src/data/geo";
-import { buildEnrichedEnergyPricesData } from "src/domain/energy-prices-map-data";
+import { PriceComponent } from "src/domain/data";
 import { thresholdEncodings } from "src/domain/map-encodings";
 import { PaperSize } from "src/domain/screenshot";
+import { PriceComponent as PriceComponentEnum } from "src/graphql/resolver-types";
+import { useEnrichedEnergyPricesData } from "src/hooks/use-enriched-energy-prices-data";
+import { useLocale } from "src/lib/use-locale";
 import { data as municipalities } from "src/mocks/graphql/map-2026-h4-total/AllMunicipalities";
 import { data as observations } from "src/mocks/graphql/map-2026-h4-total/Observations";
 
-import { withUrqlClient } from "../../.storybook/decorators";
+import type { Decorator, Meta, StoryObj } from "@storybook/react";
 
-import type { Meta, StoryObj } from "@storybook/react";
+type MapControls = NonNullable<EnergyPricesMapProps["controls"]>;
 
-const PERIOD = "2026";
-
-const enrichedData = buildEnrichedEnergyPricesData({
-  observations: observations.observations,
-  municipalities: municipalities.municipalities,
-  cantonMedianObservations: observations.cantonMedianObservations,
-  swissMedianObservations: observations.swissMedianObservations,
-});
-
-const enrichedDataQuery: EnergyPricesMapProps["enrichedDataQuery"] = {
-  data: enrichedData,
-  fetching: false,
-  error: undefined,
-  observationsQuery: { fetching: false, error: undefined, data: observations },
-  municipalitiesQuery: {
-    fetching: false,
-    error: undefined,
-    data: municipalities,
-  },
+// Answers the map's queries with the story's recorded `data`
+const withMockData: Decorator = (Story, { args }) => {
+  const data = (args.data ?? {}) as Record<string, unknown>;
+  const client = {
+    executeQuery: ({ query }: $IntentionalAny) => {
+      const name = query.definitions.find(
+        (d: $IntentionalAny) => d.kind === "OperationDefinition"
+      )?.name?.value;
+      const response = name ? data[name] : undefined;
+      return response
+        ? fromValue({ data: response, fetching: false, error: undefined })
+        : never;
+    },
+    executeMutation: () => never,
+    executeSubscription: () => never,
+  };
+  return (
+    <Provider value={client as $IntentionalAny}>
+      <Story />
+    </Provider>
+  );
 };
 
-const colorScale = thresholdEncodings
-  .energyPrices(
-    enrichedData.swissMedianObservations[0]?.value,
-    enrichedData.observations
-      .map((d) => d.value)
-      .filter((value): value is number => value !== undefined && value !== null),
-    +PERIOD
-  )
-  .makeScale();
-
-const MapScreenshot = ({ paperSize }: { paperSize: PaperSize }) => {
-  const controls: NonNullable<EnergyPricesMapProps["controls"]> = useRef(null);
+const MapScreenshot = ({
+  paperSize,
+  period,
+  children,
+}: {
+  paperSize: PaperSize;
+  period: string;
+  children: (controls: MapControls) => ReactNode;
+}) => {
+  const controls: MapControls = useRef(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [image, setImage] = useState<string>();
-  const geoData = useGeoData(PERIOD);
+  const geoData = useGeoData(period);
   const [refreshCount, setRefreshCount] = useState(0);
   const refreshTimeout = useRef<number | undefined>(undefined);
 
@@ -103,15 +108,7 @@ const MapScreenshot = ({ paperSize }: { paperSize: PaperSize }) => {
           borderColor="divider"
           onPointerUp={refreshSoon}
         >
-          <EnergyPricesMap
-            enrichedDataQuery={enrichedDataQuery}
-            colorScale={colorScale}
-            controls={controls}
-            period={PERIOD}
-            priceComponent="total"
-            entity="municipality"
-            setEntity={() => {}}
-          />
+          {children(controls)}
         </Box>
         <Box border={1} borderColor="divider">
           {image ? (
@@ -129,29 +126,94 @@ const MapScreenshot = ({ paperSize }: { paperSize: PaperSize }) => {
   );
 };
 
-const meta: Meta<typeof MapScreenshot> = {
-  component: MapScreenshot,
-  title: "Components/MapScreenshot",
-  decorators: [withUrqlClient],
-  parameters: {
-    nextjs: {
-      router: {
-        query: {
-          period: PERIOD,
-          category: "H4",
-          product: "standard",
-          priceComponent: "total",
-        },
-      },
+type EnergyPricesMapScreenshotProps = {
+  paperSize: PaperSize;
+  filters: {
+    period: string;
+    category: string;
+    product: string;
+    priceComponent: PriceComponent;
+  };
+  data: Record<string, unknown>;
+};
+
+const EnergyPricesMapScreenshot = ({
+  paperSize,
+  filters,
+}: EnergyPricesMapScreenshotProps) => {
+  const locale = useLocale();
+  const enrichedDataQuery = useEnrichedEnergyPricesData({
+    locale,
+    priceComponent: filters.priceComponent as PriceComponentEnum,
+    filters: {
+      period: [filters.period],
+      category: [filters.category],
+      product: [filters.product],
     },
-  },
+  });
+  const enrichedData = enrichedDataQuery.data;
+
+  const colorScale = useMemo(
+    () =>
+      thresholdEncodings
+        .energyPrices(
+          enrichedData?.swissMedianObservations[0]?.value,
+          (enrichedData?.observations ?? [])
+            .map((d) => d.value)
+            .filter(
+              (value): value is number => value !== undefined && value !== null
+            ),
+          +filters.period
+        )
+        .makeScale(),
+    [enrichedData, filters.period]
+  );
+
+  return (
+    <MapScreenshot paperSize={paperSize} period={filters.period}>
+      {(controls) => (
+        <EnergyPricesMap
+          enrichedDataQuery={enrichedDataQuery}
+          colorScale={colorScale}
+          controls={controls}
+          period={filters.period}
+          priceComponent={filters.priceComponent}
+          entity="municipality"
+          setEntity={() => {}}
+        />
+      )}
+    </MapScreenshot>
+  );
+};
+
+const meta: Meta = {
+  title: "Components/MapScreenshot",
+  decorators: [withMockData],
   argTypes: {
     paperSize: { control: "radio", options: ["small", "a4", "a3"] },
+    filters: { table: { readonly: true } },
+    data: { table: { disable: true } },
   },
 };
 
 export default meta;
 
-export const EnergyPrices: StoryObj<typeof MapScreenshot> = {
-  args: { paperSize: "small" },
+const energyPricesH4Filters = {
+  period: "2026",
+  category: "H4",
+  product: "standard",
+  priceComponent: "total" as const,
+};
+
+export const EnergyPricesH4: StoryObj<typeof EnergyPricesMapScreenshot> = {
+  render: (args) => <EnergyPricesMapScreenshot {...args} />,
+  args: {
+    paperSize: "small",
+    filters: energyPricesH4Filters,
+    data: {
+      Observations: observations,
+      AllMunicipalities: municipalities,
+    },
+  },
+  parameters: { nextjs: { router: { query: energyPricesH4Filters } } },
 };
