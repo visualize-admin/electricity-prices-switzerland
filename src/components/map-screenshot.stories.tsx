@@ -9,15 +9,23 @@ import {
 } from "src/components/energy-prices-map";
 import { Loading } from "src/components/hint";
 import { MapProvider } from "src/components/map-context";
+import SunshineMap from "src/components/sunshine-map";
 import { useGeoData } from "src/data/geo";
-import { PriceComponent } from "src/domain/data";
+import { ElectricityCategory, PriceComponent } from "src/domain/data";
+import { useIndicatorValueFormatter } from "src/domain/helpers";
 import { thresholdEncodings } from "src/domain/map-encodings";
+import { QueryStateSunshineSaidiSaifiType } from "src/domain/query-states";
 import { PaperSize } from "src/domain/screenshot";
+import { NetworkLevel, SunshineIndicator } from "src/domain/sunshine";
+import { SunshineDataIndicatorRow } from "src/graphql/queries";
 import { PriceComponent as PriceComponentEnum } from "src/graphql/resolver-types";
 import { useEnrichedEnergyPricesData } from "src/hooks/use-enriched-energy-prices-data";
+import { useEnrichedSunshineData } from "src/hooks/use-enriched-sunshine-data";
 import { useLocale } from "src/lib/use-locale";
 import { data as municipalities } from "src/mocks/graphql/map-2026-h4-total/AllMunicipalities";
 import { data as observations } from "src/mocks/graphql/map-2026-h4-total/Observations";
+import { data as operatorMunicipalities } from "src/mocks/graphql/map-2026-saidi-total/OperatorMunicipalities";
+import { data as sunshineData } from "src/mocks/graphql/map-2026-saidi-total/SunshineDataByIndicator";
 
 import type { Decorator, Meta, StoryObj } from "@storybook/react";
 
@@ -130,7 +138,7 @@ type EnergyPricesMapScreenshotProps = {
   paperSize: PaperSize;
   filters: {
     period: string;
-    category: string;
+    category: ElectricityCategory;
     product: string;
     priceComponent: PriceComponent;
   };
@@ -186,6 +194,61 @@ const EnergyPricesMapScreenshot = ({
   );
 };
 
+type SunshineMapScreenshotProps = {
+  paperSize: PaperSize;
+  filters: {
+    period: string;
+    indicator: SunshineIndicator;
+    saidiSaifiType: QueryStateSunshineSaidiSaifiType;
+    networkLevel: NetworkLevel["id"];
+    category: ElectricityCategory;
+  };
+  data: Record<string, unknown>;
+};
+
+const sunshineAccessor = (r: SunshineDataIndicatorRow) => r?.value ?? undefined;
+
+const SunshineMapScreenshot = ({
+  paperSize,
+  filters,
+}: SunshineMapScreenshotProps) => {
+  const enrichedDataResult = useEnrichedSunshineData({ filter: filters });
+  const enrichedData = enrichedDataResult.data;
+  const valueFormatter = useIndicatorValueFormatter(filters.indicator);
+
+  const colorScale = useMemo(
+    () =>
+      thresholdEncodings[filters.indicator](
+        enrichedData?.median ?? undefined,
+        (enrichedData?.observations ?? [])
+          .map((d) => d.value)
+          .filter(
+            (value): value is number => value !== undefined && value !== null
+          ),
+        +filters.period
+      ).makeScale(),
+    [enrichedData, filters.indicator, filters.period]
+  );
+
+  return (
+    <MapScreenshot paperSize={paperSize} period={filters.period}>
+      {(controls) => (
+        <SunshineMap
+          enrichedDataResult={enrichedDataResult}
+          colorScale={colorScale}
+          accessor={sunshineAccessor}
+          valueFormatter={valueFormatter}
+          controls={controls}
+          period={filters.period}
+          indicator={filters.indicator}
+          networkLevel={filters.networkLevel}
+          saidiSaifiType={filters.saidiSaifiType}
+        />
+      )}
+    </MapScreenshot>
+  );
+};
+
 const meta: Meta = {
   title: "Components/MapScreenshot",
   decorators: [withMockData],
@@ -200,7 +263,7 @@ export default meta;
 
 const energyPricesH4Filters = {
   period: "2026",
-  category: "H4",
+  category: "H4" as const,
   product: "standard",
   priceComponent: "total" as const,
 };
@@ -216,4 +279,29 @@ export const EnergyPricesH4: StoryObj<typeof EnergyPricesMapScreenshot> = {
     },
   },
   parameters: { nextjs: { router: { query: energyPricesH4Filters } } },
+};
+
+const sunshineSaidiFilters = {
+  period: "2026",
+  indicator: "saidi" as const,
+  saidiSaifiType: "total" as const,
+  networkLevel: "NE7" as const,
+  category: "H4" as const,
+};
+
+export const SunshineSaidi: StoryObj<typeof SunshineMapScreenshot> = {
+  render: (args) => <SunshineMapScreenshot {...args} />,
+  args: {
+    paperSize: "small",
+    filters: sunshineSaidiFilters,
+    data: {
+      SunshineDataByIndicator: sunshineData,
+      OperatorMunicipalities: operatorMunicipalities,
+    },
+  },
+  parameters: {
+    nextjs: {
+      router: { query: { tab: "sunshine", ...sunshineSaidiFilters } },
+    },
+  },
 };
