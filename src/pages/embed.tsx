@@ -1,5 +1,5 @@
 import { GetServerSideProps } from "next";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { EnergyPricesMap } from "src/components/energy-prices-map";
 import {
@@ -8,7 +8,7 @@ import {
 } from "src/components/highlight-context";
 import { MapProvider } from "src/components/map-context";
 import { Entity, PriceComponent } from "src/domain/data";
-import { thresholdEncodings } from "src/domain/map-encodings";
+import { getMapColorScale } from "src/domain/map-encodings";
 import { useQueryStateEnergyPricesMap } from "src/domain/query-states";
 import { PriceComponent as PriceComponentEnum } from "src/graphql/queries";
 import { useEnrichedEnergyPricesData } from "src/hooks/use-enriched-energy-prices-data";
@@ -52,20 +52,16 @@ const IndexPage = ({ locale }: Props) => {
 
   const medianValue = swissMedianObservations[0]?.value;
 
-  const isValidValue = <T extends { value?: number | null | undefined }>(
-    x: T
-  ): x is T & { value: number } => x.value !== undefined && x.value !== null;
-
-  const colorAccessor = useCallback((d: { value: number }) => d.value, []);
-  const colorScale = useMemo(() => {
-    const values = observations.filter(isValidValue).map(colorAccessor);
-    const encoding = thresholdEncodings.energyPrices(
-      medianValue,
-      values,
-      +period
-    );
-    return encoding.makeScale();
-  }, [colorAccessor, medianValue, observations, period]);
+  const colorScale = useMemo(
+    () =>
+      getMapColorScale(
+        "energyPrices",
+        medianValue,
+        observations.map((d) => d.value),
+        period
+      ),
+    [medianValue, observations, period]
+  );
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [highlightContext, setHighlightContext] = useState<HighlightValue>();

@@ -13,7 +13,7 @@ import SunshineMap from "src/components/sunshine-map";
 import { useGeoData } from "src/data/geo";
 import { ElectricityCategory, PriceComponent } from "src/domain/data";
 import { useIndicatorValueFormatter } from "src/domain/helpers";
-import { thresholdEncodings } from "src/domain/map-encodings";
+import { getMapColorScale } from "src/domain/map-encodings";
 import { QueryStateSunshineSaidiSaifiType } from "src/domain/query-states";
 import { PaperSize } from "src/domain/screenshot";
 import { NetworkLevel, SunshineIndicator } from "src/domain/sunshine";
@@ -163,17 +163,12 @@ const EnergyPricesMapScreenshot = ({
 
   const colorScale = useMemo(
     () =>
-      thresholdEncodings
-        .energyPrices(
-          enrichedData?.swissMedianObservations[0]?.value,
-          (enrichedData?.observations ?? [])
-            .map((d) => d.value)
-            .filter(
-              (value): value is number => value !== undefined && value !== null
-            ),
-          +filters.period
-        )
-        .makeScale(),
+      getMapColorScale(
+        "energyPrices",
+        enrichedData?.swissMedianObservations[0]?.value,
+        (enrichedData?.observations ?? []).map((d) => d.value),
+        filters.period
+      ),
     [enrichedData, filters.period]
   );
 
@@ -218,15 +213,12 @@ const SunshineMapScreenshot = ({
 
   const colorScale = useMemo(
     () =>
-      thresholdEncodings[filters.indicator](
+      getMapColorScale(
+        filters.indicator,
         enrichedData?.median ?? undefined,
-        (enrichedData?.observations ?? [])
-          .map((d) => d.value)
-          .filter(
-            (value): value is number => value !== undefined && value !== null
-          ),
-        +filters.period
-      ).makeScale(),
+        (enrichedData?.observations ?? []).map((d) => d.value),
+        filters.period
+      ),
     [enrichedData, filters.indicator, filters.period]
   );
 

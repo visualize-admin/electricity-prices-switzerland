@@ -164,3 +164,16 @@ export const thresholdEncodings: Record<
   "energyPrices" | SunshineIndicator,
   ThresholdEncoding
 > = createEncodings(chartPalette.diverging.GreenToOrange);
+
+// Color scale used by the map
+export const getMapColorScale = (
+  key: "energyPrices" | SunshineIndicator,
+  median: number | undefined,
+  values: (number | null | undefined)[],
+  period: string
+) =>
+  thresholdEncodings[key](
+    median,
+    values.filter((v): v is number => v !== null && v !== undefined),
+    +period
+  ).makeScale();
