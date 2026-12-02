@@ -159,6 +159,10 @@ See [Load Testing](./docs/load-testing.md) document for more information.
 
 A debugging tool for the energy prices map, usable by humans and AI agents alike. See [Energy Prices CLI](./docs/energy-prices-cli.md).
 
+## Charts
+
+The price distribution chart is the reference implementation of TanStack Charts in this app. See [TanStack Charts](./docs/tanstack-charts.md) for the theming, tooltip and custom-mark approach.
+
 ## Docker
 
 Both the frontend and the screenshot service can be built as docker images

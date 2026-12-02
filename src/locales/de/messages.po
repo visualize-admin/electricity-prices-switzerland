@@ -191,27 +191,39 @@ msgstr "Sortieren"
 msgid "detail.canton"
 msgstr "Kanton"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "detail.card.subtitle.year"
 msgstr "Jahr: {p}"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
-#: src/components/detail-page/cantons-comparison-range.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 msgid "detail.card.title.cantons.comparison"
 msgstr "Kantonsvergleich"
 
-#: src/components/detail-page/price-components-bars.tsx
+#: src/components/detail-page/price-components-bars-legacy.tsx
+#: src/components/detail-page/price-components-bars-tanstack.tsx
 msgid "detail.card.title.price.components"
 msgstr "Preis Komponenten"
 
-#: src/components/detail-page/price-distribution-histogram.tsx
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "detail.card.title.prices.distribution"
 msgstr "Verteilung der Tarife in der Schweiz"
 
-#: src/components/detail-page/price-evolution-line-chart.tsx
-#: src/components/detail-page/price-evolution-line-chart.tsx
+#: src/components/detail-page/price-evolution-line-chart-legacy.tsx
+#: src/components/detail-page/price-evolution-line-chart-legacy.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
 msgid "detail.card.title.prices.evolution"
 msgstr "Tarifentwicklung"
 
@@ -319,11 +331,13 @@ msgstr "Keine Netzbetreiber-Dokumente"
 msgid "download.reports"
 msgstr "Download Berichte & Tarife"
 
-#: src/components/detail-page/price-components-bars.tsx
+#: src/components/detail-page/price-components-bars-legacy.tsx
+#: src/components/detail-page/price-components-bars-tanstack.tsx
 msgid "dynamic-tariffs.hint"
 msgstr "Es handelt sich um einen dynamischen Tarif."
 
 #: src/components/charts-generic/bars/bars-grouped-state.tsx
+#: src/components/charts-generic/tanstack/grouped-bars-chart.tsx
 msgid "dynamic.tariff"
 msgstr "dynamisch"
 
@@ -491,23 +505,27 @@ msgstr "Für die aktuelle Auswahl konnten keine Daten geladen werden."
 msgid "hint.nodata.title"
 msgstr "Keine Daten"
 
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "histogram.canton-count"
 msgstr "Anzahl Kanton"
 
 #: src/components/charts-generic/histogram/histogram-min-max-values.tsx
+#: src/components/charts-generic/tanstack/histogram-chart.tsx
 msgid "histogram.max"
 msgstr "Max"
 
 #: src/components/charts-generic/histogram/histogram-min-max-values.tsx
+#: src/components/charts-generic/tanstack/histogram-chart.tsx
 msgid "histogram.min"
 msgstr "Min"
 
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "histogram.municipality-count"
 msgstr "Anzahl Gemeinde"
 
-#: src/components/charts-generic/histogram/histogram-state.tsx
+#: src/components/charts-generic/histogram/compute-bins.ts
 msgid "histogram.noData"
 msgstr "Keine Daten"
 
@@ -640,8 +658,11 @@ msgid "legend-item.other-operators"
 msgstr "Andere Netzbetreiber"
 
 #: src/components/charts-generic/interaction/tooltip-content.tsx
-#: src/components/charts-generic/latest-year-dots-chart-view.tsx
-#: src/components/charts-generic/progress-overtime-chart.tsx
+#: src/components/charts-generic/latest-year-dots-chart-view-legacy.tsx
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+#: src/components/charts-generic/progress-overtime-chart-legacy.tsx
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
 #: src/components/network-cost-trend-chart.tsx
 #: src/components/operational-standards-chart.tsx
 #: src/components/operational-standards-chart.tsx
@@ -652,7 +673,8 @@ msgstr "Andere Netzbetreiber"
 msgid "legend-item.peer-group-median"
 msgstr "Median der Vergleichsgruppe"
 
-#: src/components/power-stability-horizontal-stacked-bars.tsx
+#: src/components/power-stability-horizontal-stacked-bars-legacy.tsx
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
 msgid "legend-item.total-peer-group-median"
 msgstr "Median der Vergleichsgruppe (Gesamt)"
 
@@ -994,7 +1016,8 @@ msgid "power-stability-trend-chart.legend-item.grid-operators"
 msgstr "Netzbetreiber"
 
 #: src/components/power-stability-chart.tsx
-#: src/components/power-stability-horizontal-stacked-bars.tsx
+#: src/components/power-stability-horizontal-stacked-bars-legacy.tsx
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
 msgid "power-stability-trend-chart.sortable-legend-item.planned"
 msgstr "Geplant"
 
@@ -1003,7 +1026,8 @@ msgid "power-stability-trend-chart.sortable-legend-item.total"
 msgstr "Insgesamt"
 
 #: src/components/power-stability-chart.tsx
-#: src/components/power-stability-horizontal-stacked-bars.tsx
+#: src/components/power-stability-horizontal-stacked-bars-legacy.tsx
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
 msgid "power-stability-trend-chart.sortable-legend-item.unplanned"
 msgstr "Ungeplant"
 
@@ -1042,11 +1066,13 @@ msgstr "Einzelne Gemeinden anzeigen"
 msgid "priceComponents.view.expanded.operators"
 msgstr "Einzelne Netzbetreiber anzeigen"
 
-#: src/components/charts-generic/progress-overtime-chart.tsx
+#: src/components/charts-generic/progress-overtime-chart-legacy.tsx
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
 msgid "progress-overtime-chart.legend-item.other-operators"
 msgstr "Andere Netzbetreiber"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 msgid "rangeplot.select.order.hint"
 msgstr "Sortieren nach"
 
@@ -1331,14 +1357,19 @@ msgstr "Netzebene"
 msgid "selector.peerGroup"
 msgstr "Vergleichsgruppe"
 
-#: src/components/detail-page/price-components-bars.tsx
+#: src/components/detail-page/price-components-bars-legacy.tsx
+#: src/components/detail-page/price-components-bars-tanstack.tsx
 #: src/components/electricity-selectors.tsx
 msgid "selector.priceComponent"
 msgstr "Preiskomponente"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
-#: src/components/detail-page/price-distribution-histogram.tsx
-#: src/components/detail-page/price-evolution-line-chart.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-legacy.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
 msgid "selector.priceComponents"
 msgstr "Preiskomponenten"
 

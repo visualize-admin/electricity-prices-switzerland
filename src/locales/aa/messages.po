@@ -191,27 +191,39 @@ msgstr "dataset.sortby"
 msgid "detail.canton"
 msgstr "detail.canton"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "detail.card.subtitle.year"
 msgstr "detail.card.subtitle.year"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
-#: src/components/detail-page/cantons-comparison-range.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 msgid "detail.card.title.cantons.comparison"
 msgstr "detail.card.title.cantons.comparison"
 
-#: src/components/detail-page/price-components-bars.tsx
+#: src/components/detail-page/price-components-bars-legacy.tsx
+#: src/components/detail-page/price-components-bars-tanstack.tsx
 msgid "detail.card.title.price.components"
 msgstr "detail.card.title.price.components"
 
-#: src/components/detail-page/price-distribution-histogram.tsx
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "detail.card.title.prices.distribution"
 msgstr "detail.card.title.prices.distribution"
 
-#: src/components/detail-page/price-evolution-line-chart.tsx
-#: src/components/detail-page/price-evolution-line-chart.tsx
+#: src/components/detail-page/price-evolution-line-chart-legacy.tsx
+#: src/components/detail-page/price-evolution-line-chart-legacy.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
 msgid "detail.card.title.prices.evolution"
 msgstr "detail.card.title.prices.evolution"
 
@@ -319,11 +331,13 @@ msgstr "download.nooperatordocuments"
 msgid "download.reports"
 msgstr "download.reports"
 
-#: src/components/detail-page/price-components-bars.tsx
+#: src/components/detail-page/price-components-bars-legacy.tsx
+#: src/components/detail-page/price-components-bars-tanstack.tsx
 msgid "dynamic-tariffs.hint"
 msgstr "dynamic-tariffs.hint"
 
 #: src/components/charts-generic/bars/bars-grouped-state.tsx
+#: src/components/charts-generic/tanstack/grouped-bars-chart.tsx
 msgid "dynamic.tariff"
 msgstr "dynamic.tariff"
 
@@ -491,23 +505,27 @@ msgstr "hint.nodata.message"
 msgid "hint.nodata.title"
 msgstr "hint.nodata.title"
 
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "histogram.canton-count"
 msgstr "histogram.canton-count"
 
 #: src/components/charts-generic/histogram/histogram-min-max-values.tsx
+#: src/components/charts-generic/tanstack/histogram-chart.tsx
 msgid "histogram.max"
 msgstr "histogram.max"
 
 #: src/components/charts-generic/histogram/histogram-min-max-values.tsx
+#: src/components/charts-generic/tanstack/histogram-chart.tsx
 msgid "histogram.min"
 msgstr "histogram.min"
 
-#: src/components/detail-page/price-distribution-histogram.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "histogram.municipality-count"
 msgstr "histogram.municipality-count"
 
-#: src/components/charts-generic/histogram/histogram-state.tsx
+#: src/components/charts-generic/histogram/compute-bins.ts
 msgid "histogram.noData"
 msgstr "histogram.noData"
 
@@ -640,8 +658,11 @@ msgid "legend-item.other-operators"
 msgstr "legend-item.other-operators"
 
 #: src/components/charts-generic/interaction/tooltip-content.tsx
-#: src/components/charts-generic/latest-year-dots-chart-view.tsx
-#: src/components/charts-generic/progress-overtime-chart.tsx
+#: src/components/charts-generic/latest-year-dots-chart-view-legacy.tsx
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+#: src/components/charts-generic/progress-overtime-chart-legacy.tsx
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
 #: src/components/network-cost-trend-chart.tsx
 #: src/components/operational-standards-chart.tsx
 #: src/components/operational-standards-chart.tsx
@@ -652,7 +673,8 @@ msgstr "legend-item.other-operators"
 msgid "legend-item.peer-group-median"
 msgstr "legend-item.peer-group-median"
 
-#: src/components/power-stability-horizontal-stacked-bars.tsx
+#: src/components/power-stability-horizontal-stacked-bars-legacy.tsx
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
 msgid "legend-item.total-peer-group-median"
 msgstr "legend-item.total-peer-group-median"
 
@@ -994,7 +1016,8 @@ msgid "power-stability-trend-chart.legend-item.grid-operators"
 msgstr "power-stability-trend-chart.legend-item.grid-operators"
 
 #: src/components/power-stability-chart.tsx
-#: src/components/power-stability-horizontal-stacked-bars.tsx
+#: src/components/power-stability-horizontal-stacked-bars-legacy.tsx
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
 msgid "power-stability-trend-chart.sortable-legend-item.planned"
 msgstr "power-stability-trend-chart.sortable-legend-item.planned"
 
@@ -1003,7 +1026,8 @@ msgid "power-stability-trend-chart.sortable-legend-item.total"
 msgstr "power-stability-trend-chart.sortable-legend-item.total"
 
 #: src/components/power-stability-chart.tsx
-#: src/components/power-stability-horizontal-stacked-bars.tsx
+#: src/components/power-stability-horizontal-stacked-bars-legacy.tsx
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
 msgid "power-stability-trend-chart.sortable-legend-item.unplanned"
 msgstr "power-stability-trend-chart.sortable-legend-item.unplanned"
 
@@ -1042,11 +1066,13 @@ msgstr "priceComponents.view.expanded.municipalities"
 msgid "priceComponents.view.expanded.operators"
 msgstr "priceComponents.view.expanded.operators"
 
-#: src/components/charts-generic/progress-overtime-chart.tsx
+#: src/components/charts-generic/progress-overtime-chart-legacy.tsx
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
 msgid "progress-overtime-chart.legend-item.other-operators"
 msgstr "progress-overtime-chart.legend-item.other-operators"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 msgid "rangeplot.select.order.hint"
 msgstr "rangeplot.select.order.hint"
 
@@ -1331,14 +1357,19 @@ msgstr "selector.network-level"
 msgid "selector.peerGroup"
 msgstr "selector.peerGroup"
 
-#: src/components/detail-page/price-components-bars.tsx
+#: src/components/detail-page/price-components-bars-legacy.tsx
+#: src/components/detail-page/price-components-bars-tanstack.tsx
 #: src/components/electricity-selectors.tsx
 msgid "selector.priceComponent"
 msgstr "selector.priceComponent"
 
-#: src/components/detail-page/cantons-comparison-range.tsx
-#: src/components/detail-page/price-distribution-histogram.tsx
-#: src/components/detail-page/price-evolution-line-chart.tsx
+#: src/components/charts-generic/histogram/histogram.stories.tsx
+#: src/components/detail-page/cantons-comparison-range-legacy.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-legacy.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
 msgid "selector.priceComponents"
 msgstr "selector.priceComponents"
 
