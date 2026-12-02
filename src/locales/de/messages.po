@@ -1461,7 +1461,7 @@ msgstr "Strompreise Schweiz"
 
 #: src/pages/sunshine/[entity]/[id]/operational-standards.tsx
 msgid "sunshine.compliance.timely-paper-submission"
-msgstr "Rechtzeitige Einreichung der Tarifblätter"
+msgstr "Rechtzeitige Einreichung der Unterlagen"
 
 #: src/pages/sunshine/[entity]/[id]/operational-standards.tsx
 msgid "sunshine.compliance.timely-paper-submission.no"
