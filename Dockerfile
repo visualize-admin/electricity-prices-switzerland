@@ -19,7 +19,7 @@ RUN apt update && apt install -y --no-install-recommends ca-certificates curl &&
         # Find and remove any remaining old versions
         find /usr/local/lib/node_modules -name "cross-spawn" -type d -exec rm -rf {} + && \
         # Install new version
-        npm install -g cross-spawn@7.0.6 --force && \
+        npm install -g cross-spawn@7.1.0 --force && \
         npm install -g pnpm@10.34.6 && \
     # Configure npm
     npm config set save-exact=true && \
@@ -92,6 +92,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
 COPY configure-proxy.js /app/configure-proxy.js
+
+# pnpm is only needed to build the app; drop it and the dependencies it bundles
+# (tar, cross-spawn) from the runtime image.
+RUN rm -rf /usr/local/lib/node_modules/pnpm /usr/local/bin/pnpm /usr/local/bin/pnpx
 
 USER nextjs
 

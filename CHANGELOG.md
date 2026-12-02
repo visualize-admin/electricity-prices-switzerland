@@ -11,7 +11,15 @@ You can also check the
 
 # Unreleased
 
-- Fix: the list filter no longer crashes on regex metacharacters such as `wil SG)`; search terms are matched as literal text instead of a regular expression
+Nothing yet.
+
+# 2.58.9 - 2026-12-02
+
+- Fix: the list filter no longer crashes on regex metacharacters such as `wil SG)`; search terms are matched as literal text instead of a regular expression (#832)
+- Storybook: the map screenshot stories take their filters and data as args and a SUNSHINE SAIDI map story joins them; the map colour scale is shared with the app, the deck.gl canvas has an explicit size (React 19 ignored its `100%` default), and recorded GraphQL mocks accept enum values as strings (ELC-709, ELC-747, #828, #835)
+- CI: the E2E tests start when the Vercel preview is ready, are skipped for outdated commits, and pass the branch and PR to Argos and the metrics reporter (ELC-744, #830)
+- CI: cancel superseded workflow runs, cache only Chromium, retry failed Playwright tests once, make the frozen lockfile explicit, and fetch only the latest commit for the static checks (ELC-717, #827)
+- Security: resolve the Trivy HIGH/CRITICAL findings: cross-spawn 7.1.0, `ws` 8.23.0, pnpm dropped from the runtime image (its bundled `tar` and `cross-spawn` were flagged), and a rebuilt base image with Debian's `krb5` and `zstd` security updates
 
 # 2.58.8 - 2026-11-10
 
