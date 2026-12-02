@@ -13,6 +13,10 @@ You can also check the
 
 Nothing yet.
 
+# 2.58.10 - 2026-12-02
+
+- Release 2.58.9 again with the German and Italian translations updated from Accent: its Docker image was not published because those locale files were behind Accent, so the `pnpm locales:export` check in the publish workflow failed
+
 # 2.58.9 - 2026-12-02
 
 - Fix: the list filter no longer crashes on regex metacharacters such as `wil SG)`; search terms are matched as literal text instead of a regular expression (#832)
