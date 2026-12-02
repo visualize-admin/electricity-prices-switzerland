@@ -35,7 +35,7 @@ import SunshineMap from "src/components/sunshine-map";
 import { SessionConfigDebugProps } from "src/data/shared-page-props";
 import { Entity, PriceComponent } from "src/domain/data";
 import { useIndicatorValueFormatter } from "src/domain/helpers";
-import { thresholdEncodings } from "src/domain/map-encodings";
+import { getMapColorScale } from "src/domain/map-encodings";
 import {
   useQueryStateEnergyPricesMap,
   useQueryStateMapCommon,
@@ -148,8 +148,6 @@ const MapPageContent = ({
     [isElectricityTab, setQueryState]
   );
 
-  const colorAccessor = useCallback((d: { value: number }) => d.value, []);
-
   // Simple accessor for sunshine data - just get the value field
   const sunshineAccessor = useCallback(
     (r: SunshineDataIndicatorRow) => r?.value ?? undefined,
@@ -209,43 +207,36 @@ const MapPageContent = ({
     enabled: isSunshineTab,
   });
 
-  const colorScale = useMemo(() => {
-    const medianValue = isElectricityTab
-      ? energyPricesEnrichedData.data?.swissMedianObservations[0]?.value
-      : sunshineAllDataResult.data?.median ?? undefined;
-    const specKey = isElectricityTab ? "energyPrices" : indicator;
-    const thresholdEncoding = thresholdEncodings[specKey];
-    const isValidValue = <T extends { value?: number | null | undefined }>(
-      x: T
-    ): x is T & { value: number } => x.value !== undefined && x.value !== null;
-
-    const sunshineValues = (sunshineAllDataResult.data?.observations ?? [])
-      .filter(isValidValue)
-      .map((x) => x.value);
-
-    const validObservations = (
-      energyPricesEnrichedData.data?.observations ?? []
-    ).filter(isValidValue);
-    const values = isElectricityTab
-      ? validObservations.map(colorAccessor)
-      : sunshineValues;
-    const encoding = thresholdEncoding(
-      medianValue,
-      values,
-      +(isElectricityTab ? period : sunshinePeriod)
-    );
-    return encoding.makeScale();
-  }, [
-    colorAccessor,
-    energyPricesEnrichedData.data?.observations,
-    energyPricesEnrichedData.data?.swissMedianObservations,
-    indicator,
-    isElectricityTab,
-    period,
-    sunshinePeriod,
-    sunshineAllDataResult.data?.median,
-    sunshineAllDataResult.data?.observations,
-  ]);
+  const colorScale = useMemo(
+    () =>
+      isElectricityTab
+        ? getMapColorScale(
+            "energyPrices",
+            energyPricesEnrichedData.data?.swissMedianObservations[0]?.value,
+            (energyPricesEnrichedData.data?.observations ?? []).map(
+              (d) => d.value
+            ),
+            period
+          )
+        : getMapColorScale(
+            indicator,
+            sunshineAllDataResult.data?.median ?? undefined,
+            (sunshineAllDataResult.data?.observations ?? []).map(
+              (d) => d.value
+            ),
+            sunshinePeriod
+          ),
+    [
+      energyPricesEnrichedData.data?.observations,
+      energyPricesEnrichedData.data?.swissMedianObservations,
+      indicator,
+      isElectricityTab,
+      period,
+      sunshinePeriod,
+      sunshineAllDataResult.data?.median,
+      sunshineAllDataResult.data?.observations,
+    ]
+  );
 
   const { setActiveId } = useMap();
 
