@@ -6,7 +6,7 @@ import {
   type ScenePolygonRing,
 } from "@tanstack/charts";
 
-export type DiamondMarkOptions<TDatum> = {
+type DiamondMarkOptions<TDatum> = {
   x: (datum: TDatum) => number;
   y: (datum: TDatum) => string;
   key: (datum: TDatum) => string;

@@ -41,7 +41,7 @@ export type RangeChartRow = {
   seriesLabel?: string;
 };
 
-export type RangeChartAnnotation = {
+type RangeChartAnnotation = {
   id: string;
   y: string;
   x: number;
@@ -49,7 +49,7 @@ export type RangeChartAnnotation = {
   color?: string;
 };
 
-export type TanStackRangeChartProps = {
+type TanStackRangeChartProps = {
   rows: RangeChartRow[];
   annotations?: RangeChartAnnotation[];
   ariaLabel: string;

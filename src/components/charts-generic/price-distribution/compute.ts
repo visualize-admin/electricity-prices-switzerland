@@ -39,16 +39,16 @@ import { chartPalette } from "src/themes/palette";
 
 import type { ScaleLinear } from "d3";
 
-export type DotSize = "fixed" | "sqrt" | "log";
-export type Stems = "on" | "off";
-export type NumberColor = "white" | "dark";
-export type SwissColors = "gray" | "price";
+type DotSize = "fixed" | "sqrt" | "log";
+type Stems = "on" | "off";
+type NumberColor = "white" | "dark";
+type SwissColors = "gray" | "price";
 
 /**
  * The price distribution chart comes in a few shapes. They share the same
  * data transforms, scales and guides; only the layer set differs.
  */
-export type PriceDistributionVariant =
+type PriceDistributionVariant =
   | { type: "beeswarm"; dotSize: DotSize; stems: Stems }
   | { type: "dots" }
   | { type: "operators" }
@@ -73,7 +73,7 @@ export type PriceDistributionTheme = {
   annotationLineColor: string;
 };
 
-export type PriceDistributionInput = {
+type PriceDistributionInput = {
   width: number;
   /** Observations behind the histogram bars. Defaults to `markerObservations`. */
   observations: GenericObservation[];
@@ -102,7 +102,7 @@ type PriceDistributionOperatorCount = {
   color: string;
 };
 
-export type PriceDistributionBin = {
+type PriceDistributionBin = {
   x0: number;
   x1: number;
   label: string;
@@ -146,12 +146,6 @@ type PartitionNode = {
   municipalityLabel?: string;
 };
 
-/** What the React layer receives when the pointer hits an interactive mark. */
-export type PriceDistributionTarget =
-  | { kind: "dot"; group: PriceGroup }
-  | { kind: "bin"; bin: PriceDistributionBin }
-  | { kind: "cell"; cell: PriceDistributionCell };
-
 type DotMarkDatum = {
   key: string;
   x: number;
@@ -161,16 +155,16 @@ type DotMarkDatum = {
   group?: PriceGroup;
 };
 
-export type PriceDistributionLayout = {
+type PriceDistributionLayout = {
   scene: Scene;
   groups: PriceGroupsData;
   spacerHeight: number;
 };
 
-export const SWARM_DOT_RADIUS = 5;
+const SWARM_DOT_RADIUS = 5;
 
 /** The radius is a grammar scale: data only carries the municipality count. */
-export const dotRadiusScaleSpec = (
+const dotRadiusScaleSpec = (
   countDomain: [number, number],
   dotSize: DotSize,
   range: [number, number] = [4, 16],

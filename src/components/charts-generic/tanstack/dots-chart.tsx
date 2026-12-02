@@ -43,7 +43,7 @@ export type DotsChartRow = {
   highlighted?: boolean;
 };
 
-export type TanStackDotsChartProps = {
+type TanStackDotsChartProps = {
   rows: DotsChartRow[];
   ariaLabel: string;
   ariaDescription?: string;

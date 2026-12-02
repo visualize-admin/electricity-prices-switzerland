@@ -49,7 +49,7 @@ export type LineChartRow = {
   colorLabel?: string;
 };
 
-export type TanStackLineChartProps = {
+type TanStackLineChartProps = {
   rows: LineChartRow[];
   ariaLabel: string;
   ariaDescription?: string;
@@ -115,7 +115,7 @@ const ESTIMATED_LEFT_MARGIN = 40;
  */
 const TITLE_OFFSET_Y = -33;
 
-export const getLineYDomain = (values: readonly number[]): [number, number] => {
+const getLineYDomain = (values: readonly number[]): [number, number] => {
   const finite = values.filter((value) => Number.isFinite(value));
   if (finite.length === 0) return [0, 0];
   const yMin = min(finite) ?? 0;

@@ -2,7 +2,7 @@ import { hierarchy, treemap, treemapSquarify } from "d3";
 
 import type { HierarchyRectangularNode } from "d3";
 
-export type PartitionCell<D> = {
+type PartitionCell<D> = {
   datum: D;
   x: number;
   y: number;

@@ -15,28 +15,28 @@ const networkCostRows = costsAndTariffs.networkCosts.yearlyData.filter(
   (row) => row.year === NETWORK_COST_YEAR,
 );
 
-export const latestYearNetworkCosts = networkCostRows;
-export const latestYearNetworkCostsMedian =
+const latestYearNetworkCosts = networkCostRows;
+const latestYearNetworkCostsMedian =
   costsAndTariffs.networkCosts.peerGroupMedianRate ?? undefined;
 
 /**
  * The compact story uses the two smaller network levels so the side-by-side
  * rows stay readable. Both charts receive exactly the same rows.
  */
-export const compactNetworkCosts = networkCostRows.filter((row) =>
+const compactNetworkCosts = networkCostRows.filter((row) =>
   ["NE6", "NE7"].includes(row.network_level),
 );
 
 const selectedNetworkCostRow = latestYearNetworkCosts[0];
 const selectedCompactRow = compactNetworkCosts[0];
 
-export const networkCostSelection = {
+const networkCostSelection = {
   id: String(selectedNetworkCostRow?.operator_id ?? ""),
   operatorLabel: selectedNetworkCostRow?.operator_name ?? "",
   medianValue: latestYearNetworkCostsMedian,
 };
 
-export const compactNetworkCostSelection = {
+const compactNetworkCostSelection = {
   id: String(selectedCompactRow?.operator_id ?? ""),
   operatorLabel: selectedCompactRow?.operator_name ?? "",
   medianValue: latestYearNetworkCostsMedian,
@@ -51,7 +51,7 @@ const stabilityRows = powerStability.saidi.yearlyData.filter(
 
 const stabilityMedian = median(stabilityRows.map((row) => row.total)) ?? 0;
 
-export type PowerStabilityFixtureRow = {
+type PowerStabilityFixtureRow = {
   year: number;
   operator_id: number;
   operator_name: string;

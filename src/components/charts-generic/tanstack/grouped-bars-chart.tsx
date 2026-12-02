@@ -43,7 +43,7 @@ export type GroupedBarRow = {
   expanded?: boolean;
 };
 
-export type TanStackGroupedBarsChartProps = {
+type TanStackGroupedBarsChartProps = {
   rows: GroupedBarRow[];
   /** The D3 chart drew the price-component title inside its top margin. */
   title?: string;

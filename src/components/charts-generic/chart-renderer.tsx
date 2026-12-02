@@ -11,7 +11,7 @@ import { useFlag } from "src/utils/flags";
 export type ChartRenderer = "legacy" | "tanstack";
 
 /** The renderer selected by the `tanstackCharts` flag. */
-export const useChartRenderer = (): ChartRenderer =>
+const useChartRenderer = (): ChartRenderer =>
   useFlag("tanstackCharts") ? "tanstack" : "legacy";
 
 /**

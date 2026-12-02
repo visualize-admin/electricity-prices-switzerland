@@ -12,8 +12,6 @@ import { ProgressOvertimeChart as TanStackProgressOvertimeChart } from "./progre
 
 type RendererProp = { renderer?: ChartRenderer };
 
-export type { ProgressOvertimeChartProps };
-
 export const ProgressOvertimeChart = <T extends GenericObservation>({
   renderer,
   ...props

@@ -11,8 +11,6 @@ import { PowerStabilityHorizontalStackedBars as TanStackPowerStabilityHorizontal
 
 type RendererProp = { renderer?: ChartRenderer };
 
-export type { PowerStabilityHorizontalStackedBarsProps };
-
 export const PowerStabilityHorizontalStackedBars = ({
   renderer,
   ...props

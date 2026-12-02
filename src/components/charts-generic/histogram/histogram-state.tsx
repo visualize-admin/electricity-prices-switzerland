@@ -38,7 +38,7 @@ import {
 import { estimateTextWidth } from "src/lib/estimate-text-width";
 import { chartPalette } from "src/themes/palette";
 
-export type { BinMeta, BinType } from "src/components/charts-generic/histogram/compute-bins";
+export type { BinMeta } from "src/components/charts-generic/histogram/compute-bins";
 
 const useHistogramState = ({
   data,

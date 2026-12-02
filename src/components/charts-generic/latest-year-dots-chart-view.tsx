@@ -12,8 +12,6 @@ import { LatestYearDotsChartView as TanStackLatestYearDotsChartView } from "./la
 
 type RendererProp = { renderer?: ChartRenderer };
 
-export type { LatestYearChartViewProps };
-
 export const LatestYearDotsChartView = <T extends GenericObservation>({
   renderer,
   ...props

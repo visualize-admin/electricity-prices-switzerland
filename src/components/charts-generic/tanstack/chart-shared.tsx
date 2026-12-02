@@ -284,7 +284,7 @@ export const haloLabelNodes = (
   },
 ];
 
-export type MedianAnnotationDatum = {
+type MedianAnnotationDatum = {
   id: string;
   /** Bold value and unit, matching the hand-built annotation label. */
   prefix: string;
@@ -442,7 +442,7 @@ export const makeColorScale = ({
     ]);
 };
 
-export type AnnotationTriangleDatum = {
+type AnnotationTriangleDatum = {
   id: string;
   x: number;
   /** Top edge of the downward-pointing triangle, in chart coordinates. */

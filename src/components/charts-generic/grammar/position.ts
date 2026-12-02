@@ -4,14 +4,14 @@
  * deliberately separate from data transforms (bin, group, …), which stay in
  * data space.
  */
-export type Positioned<D> = {
+type Positioned<D> = {
   datum: D;
   x: number;
   y: number;
   r: number;
 };
 
-export type BeeswarmTransform<D> = {
+type BeeswarmTransform<D> = {
   type: "beeswarm";
   data: readonly D[];
   x: (datum: D) => number;
@@ -25,7 +25,7 @@ export type BeeswarmTransform<D> = {
  * Pushes markers up while they collide, keeping a fixed x. Used when markers
  * sit on top of a bar and stack upwards instead of swarming around an anchor.
  */
-export type DodgeYTransform<D> = {
+type DodgeYTransform<D> = {
   type: "dodgeY";
   data: readonly D[];
   x: (datum: D) => number;
@@ -37,9 +37,9 @@ export type DodgeYTransform<D> = {
   padding?: number;
 };
 
-export type PositionTransform<D> = BeeswarmTransform<D> | DodgeYTransform<D>;
+type PositionTransform<D> = BeeswarmTransform<D> | DodgeYTransform<D>;
 
-export type PositionResult<D> = {
+type PositionResult<D> = {
   points: Positioned<D>[];
   /** Extent below the anchor, used to reserve room for labels. */
   height: number;

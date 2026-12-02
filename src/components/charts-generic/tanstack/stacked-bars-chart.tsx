@@ -41,7 +41,7 @@ export type StackedBarRow = {
   tooltipLabel?: string;
 };
 
-export type TanStackStackedBarsChartProps = {
+type TanStackStackedBarsChartProps = {
   rows: StackedBarRow[];
   ariaLabel: string;
   ariaDescription?: string;

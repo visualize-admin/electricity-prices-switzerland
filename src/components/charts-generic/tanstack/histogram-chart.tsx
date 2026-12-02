@@ -38,14 +38,14 @@ import {
   useChartFrame,
 } from "./chart-shared";
 
-export type HistogramAnnotation = {
+type HistogramAnnotation = {
   id: string;
   value: number;
   label: string;
   color?: string;
 };
 
-export type TanStackHistogramChartProps = {
+type TanStackHistogramChartProps = {
   values: number[];
   ariaLabel: string;
   ariaDescription?: string;

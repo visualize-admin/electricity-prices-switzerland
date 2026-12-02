@@ -177,7 +177,7 @@ type Prepared = {
   yMax: number;
 };
 
-export type PriceDistributionTanStackChartProps = {
+type PriceDistributionTanStackChartProps = {
   observations: GenericObservation[];
   operators: string[];
   medianValue?: number;

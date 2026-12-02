@@ -5,7 +5,7 @@ import {
   type SceneRect,
 } from "@tanstack/charts";
 
-export type TopAnchoredRectOptions<TDatum> = {
+type TopAnchoredRectOptions<TDatum> = {
   key: (datum: TDatum) => string;
   x: (datum: TDatum) => number;
   x1: (datum: TDatum) => number;
