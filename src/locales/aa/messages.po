@@ -287,6 +287,14 @@ msgstr "dialog.close"
 msgid "dialog.infoprefix"
 msgstr "dialog.infoprefix"
 
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-description"
+msgstr "dots-chart.aria-description"
+
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-label"
+msgstr "dots-chart.aria-label"
+
 #: src/components/operator-documents.tsx
 msgid "download.category.annualreport"
 msgstr "download.category.annualreport"
@@ -1510,6 +1518,14 @@ msgstr "share.url-copied"
 #: src/utils/page-title.tsx
 msgid "site.title"
 msgstr "site.title"
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-description"
+msgstr "stacked-bars-chart.aria-description"
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-label"
+msgstr "stacked-bars-chart.aria-label"
 
 #: src/pages/sunshine/[entity]/[id]/operational-standards.tsx
 msgid "sunshine.compliance.timely-paper-submission"

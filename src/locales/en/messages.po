@@ -287,6 +287,14 @@ msgstr "Close dialog"
 msgid "dialog.infoprefix"
 msgstr "Info:"
 
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-description"
+msgstr "Each dot is an operator; the diamond marks the peer-group median. Use the pointer or keyboard to inspect a category."
+
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-label"
+msgstr "{operatorLabel} compared with other operators"
+
 #: src/components/operator-documents.tsx
 msgid "download.category.annualreport"
 msgstr "Financial statements"
@@ -1512,6 +1520,14 @@ msgstr "URL copied"
 #: src/utils/page-title.tsx
 msgid "site.title"
 msgstr "Electricity tariffs in Switzerland"
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-description"
+msgstr "Each row is an operator. The stacked lengths show planned and unplanned duration; the line marks the peer-group median total."
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-label"
+msgstr "Planned and unplanned outage duration for {operatorLabel}"
 
 #: src/pages/sunshine/[entity]/[id]/operational-standards.tsx
 msgid "sunshine.compliance.timely-paper-submission"

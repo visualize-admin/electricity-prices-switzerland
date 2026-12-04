@@ -160,11 +160,16 @@ export const LatestYearDotsChartView = <T extends GenericObservation>(
   }, [colorMapping, operatorLabel, observations, entityField]);
 
   const { rows, chartColorMapping, colorDomain } = useMemo(() => {
+    const isSelected = (observation: GenericObservation) =>
+      String(observation[entityField] ?? "") === String(id);
+    // Like D3, the selected operator gets no palette color of its own.
     const domain = [
       ...new Set(
-        observations.map((observation) =>
-          String(observation[segmentField.componentIri] ?? ""),
-        ),
+        observations
+          .filter((observation) => !isSelected(observation))
+          .map((observation) =>
+            String(observation[segmentField.componentIri] ?? ""),
+          ),
       ),
     ].filter(Boolean);
 
@@ -194,7 +199,7 @@ export const LatestYearDotsChartView = <T extends GenericObservation>(
           seriesLabel: series,
           color: colorMappingForChart[series],
           tooltipLabel: String(observation[tooltipField.componentIri] ?? ""),
-          highlighted: String(observation[entityField] ?? "") === String(id),
+          highlighted: isSelected(observation),
         },
       ];
     });
@@ -242,8 +247,15 @@ export const LatestYearDotsChartView = <T extends GenericObservation>(
           compareWith?.includes("sunshine.select-all"),
         )}
         idPrefix={`latest-year-dots-${id}`}
-        ariaLabel={`${operatorLabel} compared with other operators`}
-        ariaDescription="Each dot is an operator; the diamond marks the peer-group median. Use the pointer or keyboard to inspect a category."
+        ariaLabel={t({
+          id: "dots-chart.aria-label",
+          message: `${operatorLabel} compared with other operators`,
+        })}
+        ariaDescription={t({
+          id: "dots-chart.aria-description",
+          message:
+            "Each dot is an operator; the diamond marks the peer-group median. Use the pointer or keyboard to inspect a category.",
+        })}
       />
     </Box>
   );

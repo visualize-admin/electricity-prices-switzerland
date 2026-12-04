@@ -156,7 +156,7 @@ describe("dots and stacked bars parity stories", () => {
   it("draws the category grid across the full chart width", () => {
     const { container } = renderStory(DotsLatestYearNetworkCosts);
     const tanstack = getPanel(container, "dots-latest-tanstack");
-    const grid = tanstack.querySelector(".ts-chart__mark--category-grid");
+    const grid = tanstack.querySelector('[data-ts-key="category-grid"]');
     expect(grid).toBeTruthy();
     const rules = [...(grid?.querySelectorAll("line") ?? [])];
     expect(rules.some((line) => line.getAttribute("x1") === "0")).toBe(true);
@@ -179,9 +179,7 @@ describe("dots and stacked bars parity stories", () => {
       expect(tanstack.textContent).toContain("Count/year");
     }
     if (slug === "stacked-overall") {
-      const annotation = tanstack.querySelector(
-        ".ts-chart__mark--median-label",
-      );
+      const annotation = tanstack.querySelector('[data-ts-key="median-label"]');
       expect(annotation).toBeTruthy();
       expect(
         annotation?.querySelector('text[font-weight="700"]')?.textContent,
@@ -195,7 +193,7 @@ describe("dots and stacked bars parity stories", () => {
       ).toBeTruthy();
       expect(
         annotation?.querySelector(
-          'line.ts-chart__mark[stroke-width="1"]:not([stroke-dasharray])',
+          'line[stroke-width="1"]:not([stroke-dasharray])',
         ),
       ).toBeTruthy();
     }

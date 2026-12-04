@@ -1,17 +1,8 @@
 import { Box, Typography, useTheme } from "@mui/material";
 import {
-  type ChartMark,
-  type ChartScene,
-  type ChartSvgRenderer,
   type ChartValue,
   createMark,
-  type InitializedMark,
-  type MarkRenderContext,
-  type MarkResolvedLayoutContext,
   type MarkScene,
-  renderChartSvg,
-  type RenderChartSvgOptions,
-  type ResolvedMarkLayout,
   type SceneNode,
 } from "@tanstack/charts";
 
@@ -66,147 +57,6 @@ export const getChartHeight = ({
   );
 };
 
-const markClassName = (id: string) =>
-  `ts-chart__mark ts-chart__mark--${id.replaceAll(/[^a-zA-Z0-9_-]+/g, "-")}`;
-
-const mergeClassName = (existing: string | undefined, className: string) =>
-  existing?.split(/\s+/).includes(className)
-    ? existing
-    : [className, existing].filter(Boolean).join(" ");
-
-const tagSceneNode = (node: SceneNode, className: string): SceneNode => {
-  const tagged = {
-    ...node,
-    className: mergeClassName(node.className, className),
-  };
-  if (tagged.kind !== "group") return tagged;
-  return {
-    ...tagged,
-    children: tagged.children.map((child) => tagSceneNode(child, className)),
-  };
-};
-
-const tagScene = (
-  scene: MarkScene<unknown, ChartValue, ChartValue>,
-  className: string,
-): MarkScene<unknown, ChartValue, ChartValue> => ({
-  ...scene,
-  nodes: scene.nodes.map((node) => tagSceneNode(node, className)),
-});
-
-const axisClassName = (key: string) => {
-  const channel = key.startsWith("x-")
-    ? "x"
-    : key.startsWith("y-")
-      ? "y"
-      : undefined;
-  if (!channel) return undefined;
-  if (key.startsWith(`${channel}-tick-label:`)) {
-    return `ts-chart__axis-tick ts-chart__axis-tick--${channel}`;
-  }
-  if (key.startsWith(`${channel}-tick-rule:`)) {
-    return `ts-chart__axis-tick-rule ts-chart__axis-tick-rule--${channel}`;
-  }
-  if (key === `${channel}-label`) {
-    return `ts-chart__axis-label ts-chart__axis-label--${channel}`;
-  }
-  if (key === `${channel}-axis`) {
-    return `ts-chart__axis-line ts-chart__axis-line--${channel}`;
-  }
-  if (key.startsWith(`${channel}-grid:`)) {
-    return `ts-chart__grid-line ts-chart__grid-line--${channel}`;
-  }
-  return undefined;
-};
-
-const tagAxisNode = (node: SceneNode): SceneNode => {
-  const className = axisClassName(node.key);
-  const tagged = className
-    ? { ...node, className: mergeClassName(node.className, className) }
-    : node;
-  if (tagged.kind !== "group") return tagged;
-  return { ...tagged, children: tagged.children.map(tagAxisNode) };
-};
-
-/**
- * Default SVG renderer with stable classes on generated axis nodes. Built-in
- * axes have no className option, so this is the only hook design review tools
- * get on tick labels and grid lines.
- */
-export const renderChartSvgTagged: ChartSvgRenderer = (
-  scene: ChartScene,
-  options: RenderChartSvgOptions,
-) =>
-  renderChartSvg(
-    { ...scene, nodes: scene.nodes.map(tagAxisNode) },
-    options,
-  );
-
-/**
- * Adds a stable class to every scene node emitted by a mark, named after the
- * mark id (e.g. `ts-chart__mark--median-label`). The class is the hook design
- * review tools and tests use to point at a specific mark instead of an
- * anonymous `<g>`/`<text>` in the SVG.
- */
-export const tagMark = <
-  TDatum,
-  TX extends ChartValue,
-  TY extends ChartValue,
-  TXScale extends ChartValue,
-  TYScale extends ChartValue,
-  TXScaleId extends string,
-  TYScaleId extends string,
->(
-  mark: ChartMark<TDatum, TX, TY, TXScale, TYScale, TXScaleId, TYScaleId>,
-): ChartMark<TDatum, TX, TY, TXScale, TYScale, TXScaleId, TYScaleId> => ({
-  ...mark,
-  initialize: (context) => {
-    const initialized = mark.initialize(context) as
-      | InitializedMark<TDatum, TX, TY>
-      | (Omit<InitializedMark<TDatum, TX, TY>, "render"> & {
-          render?: undefined;
-          resolveLayout: (
-            layoutContext: Parameters<
-              NonNullable<InitializedMark<TDatum, TX, TY>["resolveLayout"]>
-            >[0],
-          ) => ResolvedMarkLayout<TDatum, TX, TY>;
-        });
-    const className = markClassName(initialized.id);
-
-    if (initialized.render) {
-      const render = initialized.render;
-      return {
-        ...initialized,
-        render: (renderContext: MarkRenderContext) =>
-          tagScene(
-            render(renderContext) as MarkScene<unknown, ChartValue, ChartValue>,
-            className,
-          ),
-      } as InitializedMark<TDatum, TX, TY>;
-    }
-
-    const resolveLayout = initialized.resolveLayout;
-    return {
-      ...initialized,
-      resolveLayout: (layoutContext: MarkResolvedLayoutContext) => {
-        const layout = resolveLayout(layoutContext);
-        return layout.render
-          ? {
-              ...layout,
-              render: (renderContext: MarkRenderContext) =>
-                tagScene(
-                  layout.render(
-                    renderContext,
-                  ) as MarkScene<unknown, ChartValue, ChartValue>,
-                  className,
-                ),
-            }
-          : layout;
-      },
-    } as unknown as InitializedMark<TDatum, TX, TY>;
-  },
-});
-
 /** A horizontal guide that spans the whole chart surface, not just the plot. */
 export const fullWidthRuleY = (
   data: readonly { id: string; y: ChartValue }[],
@@ -215,6 +65,8 @@ export const fullWidthRuleY = (
     stroke: string;
     strokeOpacity?: number;
     strokeWidth?: number;
+    /** Pixels to move the line down from the row's middle. */
+    dy?: number;
   },
 ) =>
   createMark<{ id: string; y: ChartValue }, never, ChartValue>(
@@ -235,7 +87,7 @@ export const fullWidthRuleY = (
                 className: "ts-chart__rule ts-chart__rule-y",
                 ariaHidden: true,
                 children: data.map((datum) => {
-                  const y = yScale.map(datum.y);
+                  const y = yScale.map(datum.y) + (options.dy ?? 0);
                   return {
                     kind: "rule",
                     key: `${id}:${datum.id}`,
@@ -532,6 +384,30 @@ export const ChartTooltipCard = ({
                 borderRightColor: "transparent",
                 borderBottomColor: "transparent",
                 borderLeftColor: "transparent",
+              },
+              // Corner arrows, as in the D3 tooltip, for a tooltip that sits
+              // above the point but shifted to one side near the chart edge.
+              '[data-placement="top-left"] &::before': {
+                left: "calc(100% - 16px)",
+                right: "unset",
+                bottom: "-8px",
+                top: "unset",
+                borderWidth: "8px",
+                borderTopColor: paper,
+                borderRightColor: paper,
+                borderBottomColor: "transparent",
+                borderLeftColor: "transparent",
+              },
+              '[data-placement="top-right"] &::before': {
+                left: 0,
+                right: "unset",
+                bottom: "-8px",
+                top: "unset",
+                borderWidth: "8px",
+                borderTopColor: paper,
+                borderRightColor: "transparent",
+                borderBottomColor: "transparent",
+                borderLeftColor: paper,
               },
               '[data-placement="bottom"] &::before': {
                 left: "calc(50% - 8px)",

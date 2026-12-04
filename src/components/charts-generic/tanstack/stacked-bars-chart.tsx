@@ -17,6 +17,7 @@ import { portal } from "@tanstack/charts/tooltip/portal";
 import { max, scaleLinear as scaleLinearD3 } from "d3";
 import { useMemo } from "react";
 
+import { LegendSymbol } from "src/components/charts-generic/legends/color";
 import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
 import { getPalette, useFormatAxisNumber } from "src/domain/helpers";
 import { estimateTextWidth } from "src/lib/estimate-text-width";
@@ -24,9 +25,8 @@ import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 
 import {
   ChartTooltipCard,
+  fullWidthRuleY,
   medianAnnotation,
-  renderChartSvgTagged,
-  tagMark,
   TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -71,14 +71,32 @@ const rowKey = (row: StackedBarRow) => row.id;
 
 const BAR_HEIGHT = 18;
 const BAR_PADDING = 16;
-const COMPACT_ROW_HEIGHT = 46;
-const COMPACT_ROW_LABEL_HEIGHT = 22;
+// Bar area + axis area, as in the D3 compact rows.
+const COMPACT_ROW_HEIGHT = 46 + 32;
+const COMPACT_ROW_LABEL_HEIGHT = 18;
+// The D3 rows are inline SVGs, which leave this gap below each row.
+const COMPACT_ROW_GAP = 7;
 
 const getTickAnchor = (
   index: number,
   count: number,
 ): "start" | "middle" | "end" =>
   index === 0 ? "start" : index === count - 1 ? "end" : "middle";
+
+/**
+ * Same row pitch as D3, but each band is only as thick as the bar and starts
+ * where D3 drew it: at the top of its row instead of centered.
+ */
+const topAlignedBands = (yValues: string[], plotHeight: number) => {
+  const step = plotHeight / (yValues.length + 0.2);
+  const paddingInner = 1 - BAR_HEIGHT / step;
+  const spare = plotHeight - step * (yValues.length - paddingInner);
+  return scaleBand<string>()
+    .domain(yValues)
+    .paddingInner(paddingInner)
+    .paddingOuter((0.2 + paddingInner) / 2)
+    .align((0.1 * step) / spare);
+};
 
 /** Mirrors the D3 axis' tick count heuristic. */
 const getTickCount = (
@@ -108,6 +126,7 @@ const createStackedBarsDefinition = ({
   medianLabel,
   highlightCategory,
   compact,
+  leftMargin,
   theme,
 }: {
   rows: StackedBarRow[];
@@ -124,13 +143,14 @@ const createStackedBarsDefinition = ({
   medianLabel?: string;
   highlightCategory?: string;
   compact: boolean;
+  leftMargin: number;
   theme: ChartThemeTokens;
 }) => {
   const yValues = [...new Set(rows.map((row) => row.y))].filter(Boolean);
-  const yScale = scaleBand<string>()
-    .domain(yValues)
-    .paddingInner(0)
-    .paddingOuter(compact ? 0 : 0.1);
+  const plotHeight = compact ? 20 : yValues.length * (BAR_HEIGHT + BAR_PADDING);
+  const yScale = compact
+    ? scaleBand<string>().domain(yValues).paddingInner(0).paddingOuter(0)
+    : topAlignedBands(yValues, plotHeight);
   const [domainMin, domainMax] = xDomain;
   const safeDomain: [number, number] =
     domainMax > domainMin ? [domainMin, domainMax] : [domainMin, domainMin + 1];
@@ -156,9 +176,10 @@ const createStackedBarsDefinition = ({
     medianRows.length > 0 && medianLabel
       ? `${xFormat(medianValue!)}${xAxisLabel ? ` ${xAxisLabel}` : ""} ${medianLabel}`
       : undefined;
-  const plotHeight = compact ? 20 : yValues.length * (BAR_HEIGHT + BAR_PADDING);
   const firstBandCenterOffset =
-    yValues.length > 0 ? (plotHeight * 0.6) / (yValues.length + 0.2) : 0;
+    yValues.length > 0
+      ? (plotHeight * 0.1) / (yValues.length + 0.2) + BAR_HEIGHT / 2
+      : 0;
   const xLabelRows =
     !compact && xAxisLabel && yValues.length > 0
       ? [
@@ -176,135 +197,140 @@ const createStackedBarsDefinition = ({
 
   return defineChart({
     margin: compact
-      ? { top: 0, right: 40, bottom: 26, left: 0 }
-      : { top: 50, right: 40, bottom: 40 },
+      ? { top: 0, right: 40, bottom: COMPACT_ROW_HEIGHT - 20, left: 0 }
+      : { top: 50, right: 40, bottom: 40, left: leftMargin },
     marks: [
       ...(compact
         ? [
             decorative(
-              tagMark(
-                ruleY([{ y: yValues[0] ?? "" }], {
-                  id: "row-line",
-                  y: "y",
-                  stroke: theme.gridColor,
-                  strokeOpacity: 1,
-                  strokeWidth: 1,
-                }),
-              ),
+              ruleY([{ y: yValues[0] ?? "" }], {
+                id: "row-line",
+                y: "y",
+                stroke: theme.gridColor,
+                strokeOpacity: 1,
+                strokeWidth: 1,
+              }),
             ),
           ]
         : highlightCategory && yValues.includes(highlightCategory)
           ? [
               decorative(
-                tagMark(
-                  // Keep the highlighted category guide inside the plot; a
-                  // full-width rule reads as an accidental overflow into the
-                  // category labels and right margin.
-                  ruleY([{ y: highlightCategory }], {
-                    id: "highlight-row-line",
-                    y: "y",
-                    stroke: theme.gridColor,
-                    strokeOpacity: 1,
-                    strokeWidth: 1,
-                  }),
-                ),
+                fullWidthRuleY([{ id: "highlight", y: highlightCategory }], {
+                  id: "highlight-row-line",
+                  stroke: theme.gridColor,
+                  dy: BAR_HEIGHT / 2 + 5,
+                }),
               ),
             ]
           : []),
-      tagMark(
-        barX(rows, {
-          id: "stacked-bars",
-          x: "x",
-          y: "y",
-          z: "segment",
-          color: "segment",
-          key: rowKey,
-          layout: stack({ order: stackOrder }),
-          maxThickness: BAR_HEIGHT,
-          inset: 0,
-        }),
-      ),
+
+      barX(rows, {
+        id: "stacked-bars",
+        x: "x",
+        y: "y",
+        z: "segment",
+        color: "segment",
+        key: rowKey,
+        layout: stack({ order: stackOrder }),
+        maxThickness: BAR_HEIGHT,
+        inset: 0,
+      }),
+
       // The D3 chart painted the zero baseline and the median annotation over
       // the bars, not underneath them.
       ...(!compact
         ? [
             decorative(
-              tagMark(
-                ruleX([{ value: 0 }], {
-                  id: "zero-line",
-                  x: "value",
-                  stroke: theme.domainColor,
-                  strokeOpacity: 1,
-                  strokeWidth: 2,
-                }),
-              ),
+              ruleX([{ value: 0 }], {
+                id: "zero-line",
+                x: "value",
+                stroke: theme.domainColor,
+                strokeOpacity: 1,
+                strokeWidth: 2,
+              }),
             ),
           ]
         : []),
       ...(medianRows.length > 0
         ? [
             decorative(
-              tagMark(
-                ruleX(medianRows, {
-                  id: "median-rule",
-                  x: "value",
-                  // The D3 annotation used a solid annotation rule, not a dashed
-                  // line. In compact mode the same mark becomes the per-row line.
-                  stroke: compact
-                    ? theme.palette.monochrome[800]
-                    : theme.annotationLineColor,
-                  strokeOpacity: 1,
-                  strokeWidth: compact ? 2 : 1,
-                }),
-              ),
+              ruleX(medianRows, {
+                id: "median-rule",
+                x: "value",
+                // The D3 annotation used a solid annotation rule, not a dashed
+                // line. In compact mode the same mark becomes the per-row line.
+                stroke: compact
+                  ? theme.palette.monochrome[800]
+                  : theme.annotationLineColor,
+                strokeOpacity: 1,
+                strokeWidth: compact ? 2 : 1,
+              }),
             ),
           ]
         : []),
       ...(medianText && !compact
         ? [
             decorative(
-              tagMark(
-                medianAnnotation(
-                  [
-                    {
-                      id: "median-label",
-                      prefix: `${xFormat(medianValue!)}${
-                        xAxisLabel ? ` ${xAxisLabel}` : ""
-                      }`,
-                      suffix: medianLabel ?? "",
-                      value: medianValue!,
-                    },
-                  ],
+              medianAnnotation(
+                [
                   {
                     id: "median-label",
-                    fontSize: theme.annotationFontSize,
-                    fill: theme.annotationColor,
-                    lineColor: theme.annotationLineColor,
-                    underlineColor: theme.annotationLabelUnderlineColor,
+                    prefix: `${xFormat(medianValue!)}${
+                      xAxisLabel ? ` ${xAxisLabel}` : ""
+                    }`,
+                    suffix: medianLabel ?? "",
+                    value: medianValue!,
                   },
-                ),
+                ],
+                {
+                  id: "median-label",
+                  fontSize: theme.annotationFontSize,
+                  fill: theme.annotationColor,
+                  lineColor: theme.annotationLineColor,
+                  underlineColor: theme.annotationLabelUnderlineColor,
+                },
               ),
             ),
           ]
         : []),
+      ...(compact
+        ? []
+        : [false, true].map((bold) =>
+            decorative(
+              text(
+                yValues
+                  .filter((y) => (y === highlightCategory) === bold)
+                  .map((y) => ({ y })),
+                {
+                  id: bold ? "category-label-highlighted" : "category-labels",
+                  x: () => xScale.domain()[0],
+                  y: "y",
+                  text: "y",
+                  anchor: "start",
+                  dx: -leftMargin,
+                  fontSize: theme.labelFontSize,
+                  fontWeight: bold ? 700 : 400,
+                  fill: theme.gridTicksColor,
+                },
+              ),
+            ),
+          )),
       ...(xLabelRows.length > 0
         ? [
             decorative(
-              tagMark(
-                text(xLabelRows, {
-                  id: "x-axis-label",
-                  key: "id",
-                  x: "x",
-                  y: "y",
-                  text: "text",
-                  anchor: "end",
-                  dx: 40,
-                  dy: -(24 + firstBandCenterOffset),
-                  fontSize: theme.labelFontSize,
-                  fontWeight: 400,
-                  fill: theme.annotationColor,
-                }),
-              ),
+              text(xLabelRows, {
+                id: "x-axis-label",
+                key: "id",
+                x: "x",
+                y: "y",
+                text: "text",
+                anchor: "end",
+                dx: 40,
+                dy: -(27 + firstBandCenterOffset),
+                fontSize: theme.labelFontSize,
+                fontWeight: 400,
+                fill: theme.annotationColor,
+              }),
             ),
           ]
         : []),
@@ -312,7 +338,6 @@ const createStackedBarsDefinition = ({
     scales: {
       x: {
         scale: xScale,
-        nice: true,
         side: compact ? "bottom" : "top",
         grid: compact ? false : gridStyle,
         axis: {
@@ -327,8 +352,9 @@ const createStackedBarsDefinition = ({
           tickLabels: {
             fontSize: theme.labelFontSize,
             opacity: 1,
-            // Match the D3 top axis baseline: 6px above the plot.
-            dy: compact ? 0 : theme.labelFontSize * 0.8,
+            // Match the D3 label baselines: 6px above the plot, or in compact
+            // rows 5px lower than TanStack's default below it.
+            dy: compact ? 5 : theme.labelFontSize * 0.8,
             anchor: (context) =>
               getTickAnchor(context.index, tickValues.length),
           },
@@ -351,14 +377,9 @@ const createStackedBarsDefinition = ({
                 line: false,
                 padding: 10,
               },
-              tickLabels: {
-                fontSize: theme.labelFontSize,
-                opacity: 1,
-                // TanStack centers y labels on the band. The old -10px offset
-                // left the category names visibly above their bars.
-                fontWeight: (context) =>
-                  context.value === highlightCategory ? 700 : 400,
-              },
+              // Drawn as text marks below: axis labels can't be grey or
+              // left-aligned like in D3.
+              tickLabels: false,
             },
       },
     },
@@ -380,9 +401,16 @@ const createStackedBarsDefinition = ({
       className: CHART_TOOLTIP_CLASS,
       portal,
       placement: "top",
-      // The D3 tooltip was anchored at the middle of the stacked row rather
-      // than at the hovered segment endpoint.
-      anchor: { x: "group-center", y: "point" },
+      // Middle of the whole stacked bar, as in D3.
+      anchor: (points, { focus, scales }) => {
+        const total = points.reduce((sum, point) => sum + point.xValue, 0);
+        return {
+          x: (scales.x.map(0) + scales.x.map(total)) / 2,
+          y: focus.primary.y,
+        };
+      },
+      // The point is the middle of the bar; keep the arrow above the bar like D3.
+      offset: BAR_HEIGHT / 2 + 10,
       content: (points: readonly Point[], context): ChartTooltipContent => {
         const primary =
           (context.primaryPoint as Point | undefined) ?? points[0];
@@ -470,6 +498,7 @@ const CompactStackedBarRow = ({
         palette,
         medianValue,
         compact: true,
+        leftMargin: 0,
         theme,
       }),
     [
@@ -494,7 +523,6 @@ const CompactStackedBarRow = ({
           width={width}
           height={rowHeight}
           idPrefix={idPrefix ? `${idPrefix}-${y}` : undefined}
-          renderSvg={renderChartSvgTagged}
           ariaLabel={`${ariaLabel} – ${y}`}
           ariaDescription={ariaDescription}
           renderTooltipBody={({ content }) => (
@@ -505,6 +533,7 @@ const CompactStackedBarRow = ({
                   ? []
                   : content.rows) as TooltipRow[]
               }
+              legendRows
             />
           )}
         />
@@ -580,6 +609,7 @@ export const TanStackStackedBarsChart = ({
         medianLabel,
         highlightCategory,
         compact: false,
+        leftMargin,
         theme,
       }),
     [
@@ -596,6 +626,7 @@ export const TanStackStackedBarsChart = ({
       medianValue,
       medianLabel,
       highlightCategory,
+      leftMargin,
       theme,
     ],
   );
@@ -608,8 +639,31 @@ export const TanStackStackedBarsChart = ({
   if (compact) {
     return (
       <Box mt={2}>
+        {medianValue != null && medianLabel && (
+          <Box
+            display="flex"
+            alignItems="center"
+            gap={3}
+            mb={3}
+            sx={{
+              fontSize: theme.annotationFontSize,
+              color: theme.annotationColor,
+              lineHeight: 1.5,
+              // Same offset as the D3 median label.
+              transform: "translate3d(5px, -1.2em, 0)",
+            }}
+          >
+            <LegendSymbol symbol="line" color={theme.annotationColor} />
+            <span>
+              <Box component="span" fontWeight={700}>
+                {formatX(medianValue)} {xAxisLabel}{" "}
+              </Box>
+              {medianLabel}
+            </span>
+          </Box>
+        )}
         {prepared.yValues.map((y) => (
-          <Box key={y} position="relative">
+          <Box key={y} position="relative" pb={`${COMPACT_ROW_GAP}px`}>
             <Box
               display="flex"
               alignItems="baseline"
@@ -632,7 +686,6 @@ export const TanStackStackedBarsChart = ({
                   variant="caption"
                   display="block"
                   data-chart-mark="x-axis-label"
-                  className="ts-chart__mark ts-chart__mark--x-axis-label"
                   sx={{
                     color: theme.annotationColor,
                     fontSize: theme.labelFontSize,
@@ -672,7 +725,6 @@ export const TanStackStackedBarsChart = ({
           width={width}
           height={height}
           idPrefix={idPrefix}
-          renderSvg={renderChartSvgTagged}
           ariaLabel={ariaLabel}
           ariaDescription={ariaDescription}
           renderTooltipBody={({ content }) => (
@@ -683,6 +735,7 @@ export const TanStackStackedBarsChart = ({
                   ? []
                   : content.rows) as TooltipRow[]
               }
+              legendRows
             />
           )}
         />

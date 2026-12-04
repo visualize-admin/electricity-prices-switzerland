@@ -196,44 +196,22 @@ annotation; see the reference chart.
 
 ## Identifiable marks
 
-A bare TanStack scene renders anonymous `<g>`, `<text>` and `<path>` nodes, so
-design-review tools and tests cannot tell a median label from an axis label.
-Wrap every mark with `tagMark` from `tanstack/chart-shared.tsx`:
+TanStack writes a `data-ts-key` attribute on every scene node, starting with
+the mark id. Tests and design-review tools find a mark through it:
 
 ```ts
-import { tagMark } from "./chart-shared";
-
-marks: [
-  decorative(tagMark(text(labelRows, { id: "median-label", ... }))),
-  tagMark(dot(rows, { id: "dots", ... })),
-];
+svg.querySelector('[data-ts-key^="highlight-label"]');
+svg.querySelector('[data-ts-key="category-grid"]');
 ```
 
-`tagMark` prefixes the mark id onto every scene node:
-
-```html
-<g class="ts-chart__text ts-chart__mark ts-chart__mark--median-label">
-  <text ...>…</text>
-</g>
-```
-
-Use stable, descriptive ids (`median-label`, `highlight-label`, `x-axis-label`,
+Use stable, descriptive ids (`median-label`, `highlight-label`,
 `category-grid`). Marks that need a full-width guide or a median annotation
-can use `fullWidthRuleY` and `medianAnnotation` from the same
-module. `medianAnnotation` is a custom mark that paints the bold value and
-normal-weight explanation as two runs, plus the dotted guide, arrow and
-connector over the median rule. HTML labels that live outside the SVG (the compact chart
-axis labels) should expose
-`data-chart-mark="x-axis-label"` plus the same
-`ts-chart__mark--x-axis-label` class.
-
-The line chart does not use `tagMark`. Its marks are found through TanStack's
-own `data-ts-key` attribute, which starts with the mark id
-(`[data-ts-key^="highlight-label"]`).
-
-Built-in axes have no `className` option. Pass `renderSvg={renderChartSvgTagged}`
-to `<Chart>`; it adds `ts-chart__axis-tick--x`, `ts-chart__axis-label--y`,
-`ts-chart__grid-line--x` and similar classes to generated axis nodes.
+can use `fullWidthRuleY` and `medianAnnotation` from
+`tanstack/chart-shared.tsx`. `medianAnnotation` is a custom mark that paints
+the bold value and normal-weight explanation as two runs, plus the dotted
+guide, arrow and connector over the median rule. HTML labels that live outside
+the SVG (the compact chart axis labels) expose
+`data-chart-mark="x-axis-label"`.
 
 ## Porting checklist
 

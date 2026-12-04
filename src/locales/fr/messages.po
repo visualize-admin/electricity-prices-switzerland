@@ -287,6 +287,14 @@ msgstr "Fermer la boîte de dialogue"
 msgid "dialog.infoprefix"
 msgstr "Info:"
 
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-description"
+msgstr ""
+
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-label"
+msgstr ""
+
 #: src/components/operator-documents.tsx
 msgid "download.category.annualreport"
 msgstr "Compte annuel"
@@ -1513,6 +1521,14 @@ msgstr "URL copiée"
 #: src/utils/page-title.tsx
 msgid "site.title"
 msgstr "Prix de l'électricité en Suisse"
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-description"
+msgstr ""
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-label"
+msgstr ""
 
 #: src/pages/sunshine/[entity]/[id]/operational-standards.tsx
 msgid "sunshine.compliance.timely-paper-submission"
