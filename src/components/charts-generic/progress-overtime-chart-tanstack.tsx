@@ -1,15 +1,12 @@
 import { t } from "@lingui/macro";
 import { Box } from "@mui/material";
 import { sortBy } from "lodash";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { getChartColorMapping } from "src/components/charts-generic/chart-color-mapping";
 import { NoDataHint } from "src/components/hint";
 import type { GenericObservation } from "src/domain/data";
-import {
-  useFormatAxisNumber,
-  useFormatDisplayNumber,
-} from "src/domain/helpers";
+import { useFormatAxisNumber } from "src/domain/helpers";
 import { peerGroupOperatorName } from "src/domain/sunshine";
 import { palette as themePalette } from "src/themes/palette";
 
@@ -57,7 +54,6 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
   } = props;
 
   const formatAxis = useFormatAxisNumber();
-  const formatDisplay = useFormatDisplayNumber();
 
   const hasNotSelectedAll = !compareWith.includes("sunshine.select-all");
   const showInteractions = hasNotSelectedAll;
@@ -95,12 +91,10 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
   const rows = useMemo<LineChartRow[]>(
     () =>
       sortedObservations
-        .map((observation, index) => {
+        .map((observation) => {
           const series = String(observation.operator_name ?? "");
           return {
-            id: `${series}-${String(observation[xField] ?? index)}-${index}`,
             x: String(observation[xField] ?? ""),
-            xLabel: String(observation[xField] ?? ""),
             y: asFiniteNumber(observation[yField]),
             series,
             colorLabel: series,
@@ -113,8 +107,9 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
   const colorDomain = useMemo(
     () => [
       ...new Set([
-        ...chartColorMappings.map((item) => item.label),
+        // Same order as D3, so unmapped operators get the same palette color.
         ...operatorsNames,
+        ...chartColorMappings.map((item) => item.label),
         ...rows.map((row) => row.series),
       ]),
     ],
@@ -128,6 +123,25 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
       ),
     [chartColorMappings],
   );
+
+  // Stable functions so the chart is not rebuilt on every render.
+  const yTickFormat = useMemo(
+    () => (yAxisFormat ? (value: number) => yAxisFormat(value, 0) : formatAxis),
+    [yAxisFormat, formatAxis],
+  );
+  const seriesLabel = useCallback(
+    (series: string) =>
+      series === peerGroupOperatorName
+        ? t({
+            id: "legend-item.peer-group-median",
+            message: "Peer Group Median",
+          })
+        : series,
+    [],
+  );
+
+  const chartTitle =
+    yAxisLabel ?? t({ id: "line-chart.observations", message: "Observations" });
 
   if (observations.length === 0) {
     return <NoDataHint />;
@@ -177,32 +191,31 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
 
       <TanStackLineChart
         rows={rows}
-        ariaLabel={`${yAxisLabel ?? "Observations"} over time`}
+        ariaLabel={t({
+          id: "line-chart.aria-label",
+          message: `${chartTitle} over time`,
+        })}
         ariaDescription={
           showInteractions
-            ? "Use the pointer or keyboard to inspect the value for each operator and year."
-            : "Comparison of the selected operators over time."
+            ? t({
+                id: "line-chart.aria-description.progress-overtime",
+                message:
+                  "Use the pointer or keyboard to inspect the value for each operator and year.",
+              })
+            : t({
+                id: "line-chart.aria-description.progress-overtime-static",
+                message: "Comparison of the selected operators over time.",
+              })
         }
         yAxisLabel={yAxisLabel}
-        yFormat={formatDisplay}
-        yTickFormat={
-          yAxisFormat ? (value) => yAxisFormat(value, 0) : formatAxis
-        }
+        yTickFormat={yTickFormat}
         colorDomain={colorDomain}
         colorMapping={chartColorMapping}
         palette={palette}
         mini={mini}
-        idPrefix={`progress-overtime-${operatorLabel}`}
         medianSeries={peerGroupOperatorName}
         tooltipType="multiple"
-        seriesLabel={(series) =>
-          series === peerGroupOperatorName
-            ? t({
-                id: "legend-item.peer-group-median",
-                message: "Peer Group Median",
-              })
-            : series
-        }
+        seriesLabel={seriesLabel}
         showRuler
         interactive={showInteractions}
       />

@@ -12,16 +12,16 @@ import {
   renderChartSvg,
   type RenderChartSvgOptions,
   type ResolvedMarkLayout,
-  type SceneLabel,
   type SceneNode,
 } from "@tanstack/charts";
-import { scaleOrdinal } from "d3";
 
 import { TooltipPlacement } from "src/components/charts-generic/interaction/tooltip";
 import { TooltipCard } from "src/components/charts-generic/interaction/tooltip-box";
-import { LegendSymbol } from "src/components/charts-generic/legends/color";
+import {
+  LegendItem,
+  LegendSymbol,
+} from "src/components/charts-generic/legends/color";
 import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
-import { getPalette } from "src/domain/helpers";
 import { estimateTextWidth } from "src/lib/estimate-text-width";
 import { useResizeObserver } from "src/lib/use-resize-observer";
 
@@ -258,32 +258,6 @@ export const fullWidthRuleY = (
     },
   );
 
-/**
- * Text with a white halo behind it, matching the hand-built annotation labels
- * (`paint-order: stroke fill`). TanStack labels have no stroke channel, so the
- * halo is painted by a second label underneath the filled text.
- */
-export const haloLabelNodes = (
-  label: SceneLabel,
-  options: { fill: string; haloColor?: string; haloWidth?: number },
-): SceneNode[] => [
-  {
-    ...label,
-    key: `${label.key}:halo`,
-    style: {
-      fill: "none",
-      stroke: options.haloColor ?? "#ffffff",
-      strokeWidth: options.haloWidth ?? 3,
-      lineJoin: "round" as const,
-    },
-  },
-  {
-    ...label,
-    key: `${label.key}:fill`,
-    style: { fill: options.fill },
-  },
-];
-
 type MedianAnnotationDatum = {
   id: string;
   /** Bold value and unit, matching the hand-built annotation label. */
@@ -421,27 +395,6 @@ export const medianAnnotation = (
     };
   });
 
-/** Stable color scale shared by marks, legends and tooltip rows. */
-export const makeColorScale = ({
-  domain,
-  palette,
-  overrides,
-}: {
-  domain: readonly string[];
-  palette: string;
-  overrides?: Record<string, string>;
-}) => {
-  const colors = getPalette(palette);
-  return scaleOrdinal<string, string>()
-    .domain([...domain])
-    .range([
-      ...domain.map(
-        (value, index) =>
-          overrides?.[value] ?? colors[index % Math.max(1, colors.length)],
-      ),
-    ]);
-};
-
 type AnnotationTriangleDatum = {
   id: string;
   x: number;
@@ -519,6 +472,7 @@ export const ChartTooltipCard = ({
   rows,
   placement = { x: "center", y: "top" },
   placementFromParent = false,
+  legendRows = false,
   footer,
 }: {
   title?: string;
@@ -532,6 +486,8 @@ export const ChartTooltipCard = ({
    * charts, whose tooltip flips between the right and left side of the point.
    */
   placementFromParent?: boolean;
+  /** Draw colored rows with the D3 legend item (same spacing as D3 tooltips). */
+  legendRows?: boolean;
   footer?: ReactNode;
 }) => {
   const paper = useTheme().palette.background.paper;
@@ -601,7 +557,20 @@ export const ChartTooltipCard = ({
             </Typography>
           </Box>
         )}
-        {rows.map((row) => (
+        {legendRows &&
+          rows.flatMap((row, index) =>
+            row.color ? (
+              <LegendItem
+                key={`${index}-${row.color}-${row.label}`}
+                item={row.value ? `${row.label}: ${row.value}` : row.label}
+                color={row.color}
+                symbol={row.symbol ?? "square"}
+              />
+            ) : (
+              []
+            ),
+          )}
+        {(legendRows ? rows.filter((row) => !row.color) : rows).map((row) => (
           <Box
             key={`${row.label}-${row.value ?? ""}`}
             alignItems="center"

@@ -688,6 +688,27 @@ msgstr "No"
 msgid "legend.yes"
 msgstr "Yes"
 
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-description.price-evolution"
+msgstr "Use the pointer or keyboard to inspect the values for each municipality and year."
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime"
+msgstr "Use the pointer or keyboard to inspect the value for each operator and year."
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime-static"
+msgstr "Comparison of the selected operators over time."
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-label"
+msgstr "{chartTitle} over time"
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.observations"
+msgstr "Observations"
+
 #: src/components/list.tsx
 msgid "list.order.prices.asc"
 msgstr "Ascending"

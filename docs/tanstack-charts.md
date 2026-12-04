@@ -218,15 +218,18 @@ marks: [
 ```
 
 Use stable, descriptive ids (`median-label`, `highlight-label`, `x-axis-label`,
-`category-grid`). Marks that need a full-width guide or a white annotation halo
-can use `fullWidthRuleY`, `haloLabelNodes` and `medianAnnotation` from the same
-module. `haloLabelNodes` paints one label as a halo plus a fill layer;
-`medianAnnotation` is a custom mark that paints the bold value and
+`category-grid`). Marks that need a full-width guide or a median annotation
+can use `fullWidthRuleY` and `medianAnnotation` from the same
+module. `medianAnnotation` is a custom mark that paints the bold value and
 normal-weight explanation as two runs, plus the dotted guide, arrow and
 connector over the median rule. HTML labels that live outside the SVG (the compact chart
 axis labels) should expose
 `data-chart-mark="x-axis-label"` plus the same
 `ts-chart__mark--x-axis-label` class.
+
+The line chart does not use `tagMark`. Its marks are found through TanStack's
+own `data-ts-key` attribute, which starts with the mark id
+(`[data-ts-key^="highlight-label"]`).
 
 Built-in axes have no `className` option. Pass `renderSvg={renderChartSvgTagged}`
 to `<Chart>`; it adds `ts-chart__axis-tick--x`, `ts-chart__axis-label--y`,
@@ -256,7 +259,7 @@ to `<Chart>`; it adds `ts-chart__axis-tick--x`, `ts-chart__axis-label--y`,
 The converted charts share one presentation layer:
 
 - `src/components/charts-generic/tanstack/chart-shared.tsx` — measured width,
-  chart tokens, stable colour scales and the MUI `TooltipCard` body.
+  chart tokens and the MUI `TooltipCard` body.
 - `line-chart.tsx`, `dots-chart.tsx`, `stacked-bars-chart.tsx`,
   `grouped-bars-chart.tsx`, `range-chart.tsx`, `histogram-chart.tsx` — the
   renderer-neutral scenes used by both detail pages and sunshine cards.
@@ -335,9 +338,9 @@ These are the decisions that mattered most when moving them to TanStack Charts.
   `ChartTooltipAnchor`/`createMark`. `scene.scales` is not a public escape hatch
   for composed scenes.
 - **Pixel-positioned annotations read the resolved bounds.** A mark's `render`
-  receives `{ chart, scales }` after margins are solved, so annotations such as
-  the line chart's highlight label and y title position themselves against the
-  final plot. Do not precompute a parallel plot rectangle from guessed margins.
+  receives `{ chart, scales }` after margins are solved, so pixel-positioned
+  annotations position themselves against the final plot. Do not precompute a
+  parallel plot rectangle from guessed margins.
 - **Automatic axis margins are not always a pixel-perfect replacement for the
   old margins.** The line scene omits `margin.left`, so the solver measures the
   y tick labels. Scenes that must reproduce an exact legacy gutter (histogram,
@@ -353,16 +356,15 @@ These are the decisions that mattered most when moving them to TanStack Charts.
 - **Date spacing:** the old line charts used a D3 time scale. The new line scene
   uses `scaleTime` over parsed dates, not `scalePoint`, so year spacing and the
   x domain match the old chart.
-- **Gaps need explicit rows.** A missing year was represented by a row with a
-  null y value in the old code. TanStack path marks skip null rows, but they do
-  not invent a gap for an absent row. The shared `completeLineRows` helper adds
-  null rows for every series/x pair before creating the line mark.
+- **Missing years are connected.** Like the old chart, a series without a value
+  for a year is drawn straight from the previous to the next value. Rows with a
+  null y are dropped before the line mark, so no gap appears.
 - **Single-point series disappear if left to `lineY`.** They are emitted as a
   separate `dot` mark so a one-year series remains visible.
-- **The y-axis title is an HTML overlay.** The old chart drew a horizontal
-  title at the top-left; TanStack's axis label is rotated. The line scene keeps
-  the horizontal title as a measured overlay with the old 12px/white-halo
-  treatment.
+- **The unit is HTML above the chart.** The old chart drew a horizontal title
+  at the top left; TanStack's axis label is rotated. The line chart renders the
+  unit ("ct./kWh") as plain HTML above the SVG and takes its height from the top
+  margin, so the plot starts at the same place with or without it.
 - **Grouped line tooltips need a custom anchor.** The old chart anchored x at
   the focused datum and used the pointer y only when several series shared the
   x value. That behaviour is encoded in the tooltip `anchor` callback.

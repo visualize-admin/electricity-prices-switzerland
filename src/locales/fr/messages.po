@@ -689,6 +689,27 @@ msgstr "Non"
 msgid "legend.yes"
 msgstr "Oui"
 
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-description.price-evolution"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime-static"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-label"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.observations"
+msgstr ""
+
 #: src/components/list.tsx
 msgid "list.order.prices.asc"
 msgstr "Les moins chers en premier"
