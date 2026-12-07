@@ -670,7 +670,6 @@ msgstr "Andere Netzbetreiber"
 #: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
 #: src/components/charts-generic/progress-overtime-chart-legacy.tsx
 #: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
-#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
 #: src/components/network-cost-trend-chart.tsx
 #: src/components/operational-standards-chart.tsx
 #: src/components/operational-standards-chart.tsx

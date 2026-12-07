@@ -16,6 +16,7 @@ import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
 import { estimateTextWidth } from "src/lib/estimate-text-width";
 import { useResizeObserver } from "src/lib/use-resize-observer";
 
+import type { ChartTooltipBodyRenderContext } from "@tanstack/charts/react/tooltip";
 import type { ReactNode } from "react";
 
 /**
@@ -56,6 +57,32 @@ export const getChartHeight = ({
     Math.max(minHeight, naturalHeight),
   );
 };
+
+/** First tick label starts at the tick, last one ends at it, as in D3. */
+export const getTickAnchor = (
+  index: number,
+  count: number,
+): "start" | "middle" | "end" =>
+  index === 0 ? "start" : index === count - 1 ? "end" : "middle";
+
+/** Mirrors the D3 axis' tick count heuristic. */
+export const getTickCount = (
+  plotWidth: number,
+  domain: [number, number],
+  format: (value: number) => string,
+) => {
+  const maxLabelWidth = estimateTextWidth(format(domain[1]));
+  return Math.max(
+    2,
+    Math.min(10, Math.floor(plotWidth / (maxLabelWidth + 40))),
+  );
+};
+
+/** Width of the longest category label plus a 10px gap, as in D3. */
+export const getCategoryLabelWidth = (values: readonly string[]) =>
+  values.length > 0
+    ? Math.max(...values.map((value) => estimateTextWidth(value, 12))) + 10
+    : 0;
 
 /** A horizontal guide that spans the whole chart surface, not just the plot. */
 export const fullWidthRuleY = (
@@ -471,3 +498,16 @@ export const ChartTooltipCard = ({
     </TooltipCard>
   );
 };
+
+/** Renders TanStack tooltip content with the app's tooltip card. */
+export const renderChartTooltipBody =
+  ({ placementFromParent = false }: { placementFromParent?: boolean } = {}) =>
+  ({ content }: ChartTooltipBodyRenderContext) =>
+    typeof content === "string" ? null : (
+      <ChartTooltipCard
+        title={content.title}
+        rows={content.rows as TooltipRow[]}
+        placementFromParent={placementFromParent}
+        legendRows
+      />
+    );

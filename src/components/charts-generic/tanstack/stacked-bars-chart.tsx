@@ -12,21 +12,23 @@ import {
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react/tooltip";
 import { scaleBand } from "@tanstack/charts/scales/band";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
-import { max, scaleLinear as scaleLinearD3 } from "d3";
 import { useMemo } from "react";
 
 import { LegendSymbol } from "src/components/charts-generic/legends/color";
 import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
 import { getPalette, useFormatAxisNumber } from "src/domain/helpers";
-import { estimateTextWidth } from "src/lib/estimate-text-width";
 import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 
 import {
-  ChartTooltipCard,
   fullWidthRuleY,
+  getCategoryLabelWidth,
+  getTickAnchor,
+  getTickCount,
   medianAnnotation,
+  renderChartTooltipBody,
   TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -77,12 +79,6 @@ const COMPACT_ROW_LABEL_HEIGHT = 18;
 // The D3 rows are inline SVGs, which leave this gap below each row.
 const COMPACT_ROW_GAP = 7;
 
-const getTickAnchor = (
-  index: number,
-  count: number,
-): "start" | "middle" | "end" =>
-  index === 0 ? "start" : index === count - 1 ? "end" : "middle";
-
 /**
  * Same row pitch as D3, but each band is only as thick as the bar and starts
  * where D3 drew it: at the top of its row instead of centered.
@@ -96,19 +92,6 @@ const topAlignedBands = (yValues: string[], plotHeight: number) => {
     .paddingInner(paddingInner)
     .paddingOuter((0.2 + paddingInner) / 2)
     .align((0.1 * step) / spare);
-};
-
-/** Mirrors the D3 axis' tick count heuristic. */
-const getTickCount = (
-  plotWidth: number,
-  domain: [number, number],
-  format: (value: number) => string,
-) => {
-  const maxLabelWidth = estimateTextWidth(format(domain[1]));
-  return Math.max(
-    2,
-    Math.min(10, Math.floor(plotWidth / (maxLabelWidth + 40))),
-  );
 };
 
 const createStackedBarsDefinition = ({
@@ -154,7 +137,7 @@ const createStackedBarsDefinition = ({
   const [domainMin, domainMax] = xDomain;
   const safeDomain: [number, number] =
     domainMax > domainMin ? [domainMin, domainMax] : [domainMin, domainMin + 1];
-  const xScale = scaleLinearD3().domain(safeDomain).nice();
+  const xScale = scaleLinear().domain(safeDomain).nice();
   const paletteColors = getPalette(palette);
   const colors = colorDomain.map(
     (value, index) =>
@@ -525,17 +508,7 @@ const CompactStackedBarRow = ({
           idPrefix={idPrefix ? `${idPrefix}-${y}` : undefined}
           ariaLabel={`${ariaLabel} – ${y}`}
           ariaDescription={ariaDescription}
-          renderTooltipBody={({ content }) => (
-            <ChartTooltipCard
-              title={typeof content === "string" ? undefined : content.title}
-              rows={
-                (typeof content === "string"
-                  ? []
-                  : content.rows) as TooltipRow[]
-              }
-              legendRows
-            />
-          )}
+          renderTooltipBody={renderChartTooltipBody()}
         />
       )}
     </div>
@@ -573,19 +546,16 @@ export const TanStackStackedBarsChart = ({
     for (const row of rows) {
       totals.set(row.y, (totals.get(row.y) ?? 0) + row.x);
     }
-    const maxTotal = max([...totals.values()]) ?? 0;
+    // Skips broken totals (NaN), as d3's max did.
+    const validTotals = [...totals.values()].filter(Number.isFinite);
+    const maxTotal = validTotals.length > 0 ? Math.max(...validTotals) : 0;
     return {
       yValues,
       domain: xDomain ?? ([0, Math.max(1, maxTotal)] as [number, number]),
     };
   }, [rows, xDomain]);
 
-  const leftMargin =
-    prepared.yValues.length > 0
-      ? Math.max(
-          ...prepared.yValues.map((value) => estimateTextWidth(value, 12)),
-        ) + 10
-      : 0;
+  const leftMargin = getCategoryLabelWidth(prepared.yValues);
   const tickCount = getTickCount(
     Math.max(1, width - leftMargin - 40),
     prepared.domain,
@@ -727,17 +697,7 @@ export const TanStackStackedBarsChart = ({
           idPrefix={idPrefix}
           ariaLabel={ariaLabel}
           ariaDescription={ariaDescription}
-          renderTooltipBody={({ content }) => (
-            <ChartTooltipCard
-              title={typeof content === "string" ? undefined : content.title}
-              rows={
-                (typeof content === "string"
-                  ? []
-                  : content.rows) as TooltipRow[]
-              }
-              legendRows
-            />
-          )}
+          renderTooltipBody={renderChartTooltipBody()}
         />
       )}
     </div>

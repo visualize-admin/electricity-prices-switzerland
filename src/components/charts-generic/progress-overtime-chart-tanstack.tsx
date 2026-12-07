@@ -1,7 +1,7 @@
 import { t } from "@lingui/macro";
 import { Box } from "@mui/material";
 import { sortBy } from "lodash";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 
 import { getChartColorMapping } from "src/components/charts-generic/chart-color-mapping";
 import { NoDataHint } from "src/components/hint";
@@ -30,6 +30,14 @@ interface ProgressOvertimeChartProps<
   yAxisFormat?: (d: number, i: number) => string;
   entityField?: string;
 }
+
+const getSeriesLabel = (series: string) =>
+  series === peerGroupOperatorName
+    ? t({
+        id: "legend-item.peer-group-median",
+        message: "Peer Group Median",
+      })
+    : series;
 
 const asFiniteNumber = (value: unknown): number | null => {
   const number = Number(value);
@@ -129,16 +137,6 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
     () => (yAxisFormat ? (value: number) => yAxisFormat(value, 0) : formatAxis),
     [yAxisFormat, formatAxis],
   );
-  const seriesLabel = useCallback(
-    (series: string) =>
-      series === peerGroupOperatorName
-        ? t({
-            id: "legend-item.peer-group-median",
-            message: "Peer Group Median",
-          })
-        : series,
-    [],
-  );
 
   const chartTitle =
     yAxisLabel ?? t({ id: "line-chart.observations", message: "Observations" });
@@ -162,14 +160,7 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
           {chartColorMappings.map((item) => (
             <LegendItem
               key={item.label}
-              item={
-                item.label === peerGroupOperatorName
-                  ? t({
-                      id: "legend-item.peer-group-median",
-                      message: "Peer Group Median",
-                    })
-                  : item.label
-              }
+              item={getSeriesLabel(item.label)}
               color={item.color}
               symbol={
                 item.label === peerGroupOperatorName ? "dash-dot-line" : "line"
@@ -215,7 +206,7 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
         mini={mini}
         medianSeries={peerGroupOperatorName}
         tooltipType="multiple"
-        seriesLabel={seriesLabel}
+        seriesLabel={getSeriesLabel}
         showRuler
         interactive={showInteractions}
       />

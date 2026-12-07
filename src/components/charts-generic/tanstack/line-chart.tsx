@@ -11,9 +11,10 @@ import {
 import { crosshair } from "@tanstack/charts/crosshair";
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react/tooltip";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
-import { scaleLinear, scaleTime } from "d3";
+import { scaleTime } from "d3";
 import { useCallback, useMemo } from "react";
 
 import { pickHighlightDate } from "src/components/charts-generic/interaction/highlight-indicator";
@@ -28,8 +29,8 @@ import {
 import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 
 import {
-  ChartTooltipCard,
   getChartHeight,
+  renderChartTooltipBody,
   type TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -498,16 +499,9 @@ export const TanStackLineChart = ({
           // Dragging a finger moves the hover line; vertical page scroll
           // still works.
           style={{ touchAction: "pan-y" }}
-          renderTooltipBody={({ content }) =>
-            typeof content === "string" ? null : (
-              <ChartTooltipCard
-                title={content.title}
-                rows={content.rows as TooltipRow[]}
-                placementFromParent
-                legendRows
-              />
-            )
-          }
+          renderTooltipBody={renderChartTooltipBody({
+            placementFromParent: true,
+          })}
         />
       )}
     </div>

@@ -187,7 +187,7 @@ export const PowerStabilityHorizontalStackedBars = (
       <TanStackStackedBarsChart
         rows={rows}
         xAxisLabel={xAxisUnit}
-        xDomain={xDomain as [number, number]}
+        xDomain={xDomain}
         xFormat={formatDisplay}
         xTickFormat={formatAxis}
         colorDomain={["planned", "unplanned"]}

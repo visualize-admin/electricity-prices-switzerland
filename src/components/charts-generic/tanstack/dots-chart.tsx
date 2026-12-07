@@ -12,20 +12,22 @@ import {
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react/tooltip";
 import { scaleBand } from "@tanstack/charts/scales/band";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
-import { max, min, scaleLinear as scaleLinearD3 } from "d3";
 import { useMemo } from "react";
 
 import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
 import { getPalette, useFormatAxisNumber } from "src/domain/helpers";
-import { estimateTextWidth } from "src/lib/estimate-text-width";
 import { chartPalette, palette as themePalette } from "src/themes/palette";
 import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 
 import {
-  ChartTooltipCard,
   fullWidthRuleY,
+  getCategoryLabelWidth,
+  getTickAnchor,
+  getTickCount,
+  renderChartTooltipBody,
   TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -84,25 +86,6 @@ const formatTooltipValue = (
   unit?: string,
 ) => (unit ? `${formatX(value)} ${unit}` : formatX(value));
 
-const getTickAnchor = (
-  index: number,
-  count: number,
-): "start" | "middle" | "end" =>
-  index === 0 ? "start" : index === count - 1 ? "end" : "middle";
-
-/** Mirrors the D3 axis' tick count heuristic. */
-const getTickCount = (
-  plotWidth: number,
-  domain: [number, number],
-  format: (value: number) => string,
-) => {
-  const maxLabelWidth = estimateTextWidth(format(domain[1]));
-  return Math.max(
-    2,
-    Math.min(10, Math.floor(plotWidth / (maxLabelWidth + 40))),
-  );
-};
-
 const createDotsDefinition = ({
   rows,
   xDomain,
@@ -141,7 +124,7 @@ const createDotsDefinition = ({
     .domain(yValues)
     .paddingInner(compact ? 0 : 0.3)
     .paddingOuter(compact ? 0 : 0.2);
-  const xScale = scaleLinearD3().domain(xDomain).nice();
+  const xScale = scaleLinear().domain(xDomain).nice();
   const paletteColors = getPalette(palette);
   const colors = colorDomain.map(
     (value, index) =>
@@ -272,12 +255,6 @@ const createDotsDefinition = ({
         r: DOT_RADIUS,
         fill: highlightedDotColor,
         fillOpacity: 1,
-        states: [
-          {
-            when: { focus: "primary" },
-            style: { fillOpacity: 1 },
-          },
-        ],
       }),
       // Diamonds paint over the dots, as in the D3 stack order.
       ...(medianRows.length > 0
@@ -526,18 +503,9 @@ const CompactDotsRow = ({
           idPrefix={idPrefix ? `${idPrefix}-${y}` : undefined}
           ariaLabel={`${ariaLabel} – ${y}`}
           ariaDescription={ariaDescription}
-          renderTooltipBody={({ content }) => (
-            <ChartTooltipCard
-              title={typeof content === "string" ? undefined : content.title}
-              rows={
-                (typeof content === "string"
-                  ? []
-                  : content.rows) as TooltipRow[]
-              }
-              placementFromParent
-              legendRows
-            />
-          )}
+          renderTooltipBody={renderChartTooltipBody({
+            placementFromParent: true,
+          })}
         />
       )}
     </div>
@@ -576,8 +544,8 @@ export const TanStackDotsChart = ({
     if (medianValue != null && Number.isFinite(medianValue)) {
       xs.push(medianValue);
     }
-    let xMin = xs.length > 0 ? (min(xs) ?? 0) : 0;
-    let xMax = xs.length > 0 ? (max(xs) ?? 1) : 1;
+    let xMin = xs.length > 0 ? Math.min(...xs) : 0;
+    let xMax = xs.length > 0 ? Math.max(...xs) : 1;
     if (xMin === xMax) {
       xMin -= 1;
       xMax += 1;
@@ -590,12 +558,7 @@ export const TanStackDotsChart = ({
 
   // Mirror the D3 layout: the plot height is a fraction of the width left
   // after the category labels and right margin, and the chart adds 80 + 60px.
-  const leftMargin =
-    prepared.yValues.length > 0
-      ? Math.max(
-          ...prepared.yValues.map((value) => estimateTextWidth(value, 12)),
-        ) + 10
-      : 0;
+  const leftMargin = getCategoryLabelWidth(prepared.yValues);
   const plotWidth = Math.max(1, width - leftMargin - 60);
   const tickCount = getTickCount(plotWidth, prepared.xDomain, tickFormat);
   const height = Math.max(minHeight, plotWidth * aspectRatio + 140);
@@ -708,18 +671,9 @@ export const TanStackDotsChart = ({
           idPrefix={idPrefix}
           ariaLabel={ariaLabel}
           ariaDescription={ariaDescription}
-          renderTooltipBody={({ content }) => (
-            <ChartTooltipCard
-              title={typeof content === "string" ? undefined : content.title}
-              rows={
-                (typeof content === "string"
-                  ? []
-                  : content.rows) as TooltipRow[]
-              }
-              placementFromParent
-              legendRows
-            />
-          )}
+          renderTooltipBody={renderChartTooltipBody({
+            placementFromParent: true,
+          })}
         />
       )}
     </div>
