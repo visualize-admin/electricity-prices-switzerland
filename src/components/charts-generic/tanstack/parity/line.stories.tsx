@@ -1,7 +1,10 @@
 import { Box, Typography } from "@mui/material";
 
 import { ProgressOvertimeChart } from "src/components/charts-generic/progress-overtime-chart";
+import { ProgressOvertimeChart as TanStackProgressOvertimeChart } from "src/components/charts-generic/progress-overtime-chart-tanstack";
+import { FullTanStackLineChart } from "src/components/charts-generic/tanstack/full-tanstack/line-chart";
 import { PriceEvolutionLineCharts } from "src/components/detail-page/price-evolution-line-chart";
+import { PriceEvolutionLineCharts as TanStackPriceEvolutionLineCharts } from "src/components/detail-page/price-evolution-line-chart-tanstack";
 import { DesignStory } from "src/components/storybook/base-style";
 import type { GenericObservation, PriceComponent } from "src/domain/data";
 import { getPalette } from "src/domain/helpers";
@@ -43,11 +46,13 @@ const LineParity = ({
   title,
   legacy,
   next,
+  full,
   note,
 }: {
   title: string;
   legacy: ReactNode;
   next: ReactNode;
+  full?: ReactNode;
   note?: string;
 }) => (
   <DesignStory
@@ -66,6 +71,11 @@ const LineParity = ({
       <ChartColumn label="New chart (TanStack)" testId="new-chart">
         {next}
       </ChartColumn>
+      {full && (
+        <ChartColumn label="Full TanStack way (demo)" testId="full-chart">
+          {full}
+        </ChartColumn>
+      )}
     </Box>
     {note && (
       <Typography variant="caption" color="text.secondary">
@@ -109,6 +119,16 @@ const PriceEvolutionParity = ({
         mini={mini}
         highlightYear={highlightYear}
         renderer="tanstack"
+      />
+    }
+    full={
+      <TanStackPriceEvolutionLineCharts
+        observations={observations}
+        entity="municipality"
+        priceComponents={PRICE_COMPONENTS}
+        mini={mini}
+        highlightYear={highlightYear}
+        chart={FullTanStackLineChart}
       />
     }
   />
@@ -181,6 +201,21 @@ const ProgressOvertimeParity = ({
           yAxisLabel={yAxisLabel}
           entityField="operator_id"
           renderer="tanstack"
+        />
+      }
+      full={
+        <TanStackProgressOvertimeChart
+          observations={observations}
+          operatorLabel={operatorLabel}
+          operatorsNames={operatorsNames}
+          compareWith={[]}
+          colorMapping={colorMapping}
+          mini={mini}
+          xField="year"
+          yField={yField}
+          yAxisLabel={yAxisLabel}
+          entityField="operator_id"
+          chart={FullTanStackLineChart}
         />
       }
     />

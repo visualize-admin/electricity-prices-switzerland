@@ -1,6 +1,6 @@
 import { t } from "@lingui/macro";
 import { Box } from "@mui/material";
-import { useMemo } from "react";
+import { type ComponentProps, type ComponentType, useMemo } from "react";
 
 import { ColorMapping } from "src/domain/color-mapping";
 import { ComponentFieldsFragment, GenericObservation } from "src/domain/data";
@@ -50,6 +50,7 @@ type LatestYearChartViewProps<T extends GenericObservation> = {
    * If not provided, defaults to true on mobile viewports.
    */
   compact?: boolean;
+  chart?: ComponentType<ComponentProps<typeof TanStackDotsChart>>;
 };
 
 const ChartLegend: React.FC<{
@@ -141,6 +142,7 @@ export const LatestYearDotsChartView = <T extends GenericObservation>(
     medianLegend,
     otherOperatorsLegend,
     compact: compactProp,
+    chart: DotsChart = TanStackDotsChart,
   } = props;
 
   const isMobile = useIsMobile();
@@ -231,7 +233,7 @@ export const LatestYearDotsChartView = <T extends GenericObservation>(
         operatorLabel={operatorLabel}
         otherOperatorsLegend={otherOperatorsLegend}
       />
-      <TanStackDotsChart
+      <DotsChart
         rows={rows}
         medianValue={medianValue}
         xAxisLabel={xField.axisLabel}

@@ -1,7 +1,11 @@
 import { Box, Typography } from "@mui/material";
 
 import { LatestYearDotsChartView } from "src/components/charts-generic/latest-year-dots-chart-view";
+import { LatestYearDotsChartView as TanStackLatestYearDotsChartView } from "src/components/charts-generic/latest-year-dots-chart-view-tanstack";
+import { FullTanStackDotsChart } from "src/components/charts-generic/tanstack/full-tanstack/dots-chart";
+import { FullTanStackStackedBarsChart } from "src/components/charts-generic/tanstack/full-tanstack/stacked-bars-chart";
 import { PowerStabilityHorizontalStackedBars } from "src/components/power-stability-horizontal-stacked-bars";
+import { PowerStabilityHorizontalStackedBars as TanStackPowerStabilityHorizontalStackedBars } from "src/components/power-stability-horizontal-stacked-bars-tanstack";
 import {
   DesignSection,
   DesignStory,
@@ -58,11 +62,13 @@ const Parity = ({
   title,
   legacy,
   next,
+  full,
 }: {
   slug: string;
   title: string;
   legacy: ReactNode;
   next: ReactNode;
+  full?: ReactNode;
 }) => (
   <DesignSection title={title}>
     <Box
@@ -77,6 +83,14 @@ const Parity = ({
       <ParityPanel title="TanStack Charts" testId={`${slug}-tanstack`}>
         {next}
       </ParityPanel>
+      {full && (
+        <ParityPanel
+          title="Full TanStack way (demo)"
+          testId={`${slug}-full-tanstack`}
+        >
+          {full}
+        </ParityPanel>
+      )}
     </Box>
   </DesignSection>
 );
@@ -88,6 +102,7 @@ export const DotsLatestYearNetworkCosts = () => (
       title="Latest-year network costs, 2025 (selected operator highlighted)"
       legacy={<LatestYearDotsChartView {...dotsLatestYearProps} renderer="legacy" />}
       next={<LatestYearDotsChartView {...dotsLatestYearProps} renderer="tanstack" />}
+      full={<TanStackLatestYearDotsChartView {...dotsLatestYearProps} chart={FullTanStackDotsChart} />}
     />
   </Story>
 );
@@ -99,6 +114,7 @@ export const DotsAllOperatorsSelected = () => (
       title="Latest-year network costs with all operators selected"
       legacy={<LatestYearDotsChartView {...dotsAllOperatorsProps} renderer="legacy" />}
       next={<LatestYearDotsChartView {...dotsAllOperatorsProps} renderer="tanstack" />}
+      full={<TanStackLatestYearDotsChartView {...dotsAllOperatorsProps} chart={FullTanStackDotsChart} />}
     />
   </Story>
 );
@@ -110,6 +126,7 @@ export const DotsHighlightedCompact = () => (
       title="Latest-year network costs, compact rows (NE6 and NE7)"
       legacy={<LatestYearDotsChartView {...dotsCompactHighlightedProps} renderer="legacy" />}
       next={<LatestYearDotsChartView {...dotsCompactHighlightedProps} renderer="tanstack" />}
+      full={<TanStackLatestYearDotsChartView {...dotsCompactHighlightedProps} chart={FullTanStackDotsChart} />}
     />
   </Story>
 );
@@ -139,6 +156,7 @@ const StackedParity = ({
       title={title}
       legacy={<PowerStabilityHorizontalStackedBars {...props} renderer="legacy" />}
       next={<PowerStabilityHorizontalStackedBars {...props} renderer="tanstack" />}
+      full={<TanStackPowerStabilityHorizontalStackedBars {...props} chart={FullTanStackStackedBarsChart} />}
     />
   );
 };
