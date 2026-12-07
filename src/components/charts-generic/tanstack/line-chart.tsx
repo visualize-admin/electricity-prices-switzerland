@@ -5,6 +5,7 @@ import {
   dot,
   lineY,
   link,
+  ruleX,
   text,
   whenFocused,
 } from "@tanstack/charts";
@@ -330,6 +331,28 @@ export const TanStackLineChart = ({
           }),
         ),
 
+        // Hover line as a normal mark, so the hover dots below paint on top
+        // of it. The crosshair can only paint above or below all marks.
+        ...(showRuler
+          ? [
+              whenFocused(
+                ruleX(
+                  prepared.xValues.map((xValue) => ({
+                    id: String(+xValue),
+                    xValue,
+                  })),
+                  {
+                    id: "ruler",
+                    x: "xValue",
+                    stroke: theme.domainColor,
+                    strokeOpacity: 1,
+                    strokeWidth: 1,
+                  },
+                ),
+                { match: "x" },
+              ),
+            ]
+          : []),
         whenFocused(
           dot(prepared.validRows, {
             id: "focus-dots",
@@ -346,6 +369,7 @@ export const TanStackLineChart = ({
         ),
         ...(showRuler
           ? [
+              // Only the year label; the line is the "ruler" mark above.
               crosshair<Date, number>({
                 x: {
                   label: {
@@ -353,8 +377,7 @@ export const TanStackLineChart = ({
                     fontSize: RULER_LABEL_FONT_SIZE,
                     fontWeight: 700,
                   },
-                  stroke: theme.domainColor,
-                  strokeOpacity: 1,
+                  strokeOpacity: 0,
                 },
                 y: false,
               }),
