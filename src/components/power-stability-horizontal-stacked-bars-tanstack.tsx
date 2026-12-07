@@ -2,12 +2,7 @@ import { t } from "@lingui/macro";
 import { useLingui } from "@lingui/react";
 import { Box } from "@mui/material";
 import { max } from "d3";
-import {
-  type ComponentProps,
-  type ComponentType,
-  useMemo,
-  useState,
-} from "react";
+import { useMemo, useState } from "react";
 
 import { TanStackStackedBarsChart } from "src/components/charts-generic/tanstack/stacked-bars-chart";
 import {
@@ -29,7 +24,6 @@ export const PowerStabilityHorizontalStackedBars = (
   props: Omit<PowerStabilityChartProps, "viewBy" | "observations"> & {
     observations: PowerStabilityRow[];
     compact?: boolean;
-    chart?: ComponentType<ComponentProps<typeof TanStackStackedBarsChart>>;
   },
 ) => {
   const {
@@ -38,7 +32,6 @@ export const PowerStabilityHorizontalStackedBars = (
     operatorLabel,
     overallOrRatio,
     compact: compactProp,
-    chart: StackedBarsChart = TanStackStackedBarsChart,
   } = props;
 
   const isMobile = useIsMobile();
@@ -191,7 +184,7 @@ export const PowerStabilityHorizontalStackedBars = (
         overallOrRatio={overallOrRatio}
         handleSortByItem={handleSortByItem}
       />
-      <StackedBarsChart
+      <TanStackStackedBarsChart
         rows={rows}
         xAxisLabel={xAxisUnit}
         xDomain={xDomain}

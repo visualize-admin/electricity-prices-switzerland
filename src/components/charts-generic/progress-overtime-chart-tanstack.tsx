@@ -1,7 +1,7 @@
 import { t } from "@lingui/macro";
 import { Box } from "@mui/material";
 import { sortBy } from "lodash";
-import { type ComponentProps, type ComponentType, useMemo } from "react";
+import { useMemo } from "react";
 
 import { getChartColorMapping } from "src/components/charts-generic/chart-color-mapping";
 import { NoDataHint } from "src/components/hint";
@@ -29,8 +29,6 @@ interface ProgressOvertimeChartProps<
   /** Defaults to axis number formatting from useFormatAxisNumber */
   yAxisFormat?: (d: number, i: number) => string;
   entityField?: string;
-  /** Storybook only: draws the data with another line chart (demo). */
-  chart?: ComponentType<ComponentProps<typeof TanStackLineChart>>;
 }
 
 const getSeriesLabel = (series: string) =>
@@ -61,7 +59,6 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
     yAxisLabel,
     yAxisFormat,
     entityField = "operator_id",
-    chart: LineChart = TanStackLineChart,
   } = props;
 
   const formatAxis = useFormatAxisNumber();
@@ -183,7 +180,7 @@ export const ProgressOvertimeChart = <T extends GenericObservation>(
         </Box>
       )}
 
-      <LineChart
+      <TanStackLineChart
         rows={rows}
         ariaLabel={t({
           id: "line-chart.aria-label",

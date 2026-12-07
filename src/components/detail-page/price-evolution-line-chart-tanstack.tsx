@@ -2,7 +2,7 @@ import { Trans, t } from "@lingui/macro";
 import { useLingui } from "@lingui/react";
 import { Box } from "@mui/material";
 import { sortBy } from "lodash";
-import { type ComponentProps, type ComponentType, memo, useMemo } from "react";
+import { memo, useMemo } from "react";
 
 import { ButtonGroup } from "src/components/button-group";
 import { LegendItem } from "src/components/charts-generic/legends/color";
@@ -45,10 +45,6 @@ import { EMPTY_ARRAY } from "src/lib/empty-array";
 import { useLocale } from "src/lib/use-locale";
 
 const DOWNLOAD_ID: Download = "evolution";
-
-type LineChartOverride = {
-  chart?: ComponentType<ComponentProps<typeof TanStackLineChart>>;
-};
 
 export const PriceEvolutionCard = ({ id, entity }: SectionProps) => {
   const [{ category, product, period, priceComponent }, setQueryState] =
@@ -264,14 +260,12 @@ export const PriceEvolutionLineCharts = memo(
     priceComponents,
     mini,
     highlightYear,
-    chart,
-  }: Pick<SectionProps, "entity"> &
-    LineChartOverride & {
-      priceComponents: PriceComponent[];
-      observations: GenericObservation[];
-      mini?: boolean;
-      highlightYear?: number;
-    }) => {
+  }: Pick<SectionProps, "entity"> & {
+    priceComponents: PriceComponent[];
+    observations: GenericObservation[];
+    mini?: boolean;
+    highlightYear?: number;
+  }) => {
     return (
       <Box display={"flex"} flexDirection="column" gap={6.5}>
         {priceComponents.map((pc, i) => {
@@ -284,7 +278,6 @@ export const PriceEvolutionLineCharts = memo(
               observations={observations}
               mini={mini}
               highlightYear={highlightYear}
-              chart={chart}
             />
           );
         })}
@@ -293,25 +286,15 @@ export const PriceEvolutionLineCharts = memo(
   },
 );
 
-const PriceEvolutionLineChart = (
-  props: LineChartOverride & {
-    pc: PriceComponent;
-    i: number;
-    observations: GenericObservation[];
-    entity: Entity;
-    mini?: boolean;
-    highlightYear?: number;
-  },
-) => {
-  const {
-    pc,
-    entity,
-    i,
-    observations,
-    mini,
-    highlightYear,
-    chart: LineChart = TanStackLineChart,
-  } = props;
+const PriceEvolutionLineChart = (props: {
+  pc: PriceComponent;
+  i: number;
+  observations: GenericObservation[];
+  entity: Entity;
+  mini?: boolean;
+  highlightYear?: number;
+}) => {
+  const { pc, entity, i, observations, mini, highlightYear } = props;
   const { i18n } = useLingui();
 
   // Memoized so the chart is not rebuilt on every render.
@@ -390,7 +373,7 @@ const PriceEvolutionLineChart = (
           ))}
         </Box>
       )}
-      <LineChart
+      <TanStackLineChart
         rows={rows}
         mini={mini}
         ariaLabel={t({
