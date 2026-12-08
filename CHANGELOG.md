@@ -11,7 +11,7 @@ You can also check the
 
 # Unreleased
 
-Nothing yet.
+- Security: the Docker image re-runs `apt upgrade` on every build and ships `cross-spawn` 7.1.1, resolving the OpenSSL and cross-spawn HIGH findings that blocked the 2.58.11 image publish (#838)
 
 # 2.58.11 - 2026-12-08
 
