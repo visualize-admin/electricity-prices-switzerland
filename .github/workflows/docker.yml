@@ -96,6 +96,7 @@ jobs:
           cache-from: type=gha
           build-args: |
             GIT_COMMIT_SHA=${{ github.sha }}
+            CACHE_BUST=${{ github.run_id }}
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
@@ -118,3 +119,4 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             GIT_COMMIT_SHA=${{ github.sha }}
+            CACHE_BUST=${{ github.run_id }}
