@@ -240,7 +240,6 @@ const rangeRows = (): RangeChartRow[] => {
         minLabel: minRow?.municipalityLabel ?? cantonLabel,
         maxLabel: maxRow?.municipalityLabel ?? cantonLabel,
         median: median(values) ?? 0,
-        seriesLabel: "value",
       },
     ];
   });
@@ -307,8 +306,6 @@ export const RangeChart = () => {
         xAxisLabel="Rp./kWh"
         xFormat={formatDisplay}
         xTickFormat={formatAxis}
-        colorDomain={["value"]}
-        palette="elcom"
         sortingType="byMeasure"
         sortingOrder="asc"
         idPrefix="story-range"
@@ -320,14 +317,6 @@ export const RangeChart = () => {
 
 const groupedRows = (): GroupedBarRow[] => {
   const observations = operator31Vs814DynamicPriceComponents.observations ?? [];
-  const operators = [...new Set(observations.map((row) => row.operator))];
-  const palette = getPalette("elcom");
-  const mapping = Object.fromEntries(
-    operators.map((operator, index) => [
-      operator,
-      palette[index % palette.length],
-    ]),
-  );
   return observations
     .filter((row) => row.total != null)
     .slice(0, 10)
@@ -346,17 +335,14 @@ const groupedRows = (): GroupedBarRow[] => {
         label: `${row.operatorLabel}, ${row.municipalityLabel}`,
         value,
         colorLabel: row.operator,
-        color: mapping[row.operator],
         min: minValue,
         max: maxValue,
-        entityLabel: row.operatorLabel ?? row.municipalityLabel ?? "",
       };
     });
 };
 
 export const GroupedBars = () => {
   const formatDisplay = useFormatDisplayNumber();
-  const formatAxis = useFormatAxisNumber();
   const rows = useMemo(groupedRows, []);
   const colorDomain = [...new Set(rows.map((row) => row.colorLabel))];
   const palette = getPalette("elcom");
@@ -371,7 +357,6 @@ export const GroupedBars = () => {
         title="Total price"
         xAxisLabel="Rp./kWh"
         xFormat={formatDisplay}
-        xTickFormat={formatAxis}
         colorDomain={colorDomain}
         colorMapping={colorMapping}
         palette="elcom"
