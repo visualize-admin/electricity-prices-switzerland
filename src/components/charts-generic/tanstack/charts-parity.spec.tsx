@@ -98,20 +98,19 @@ describe("TanStack grouped bars parity", () => {
     );
 
     const svg = container.querySelector("svg.ts-chart") as SVGSVGElement;
-    // 50px top + two 56px main rows with 16px gap + one 14px expanded row
+    // 50px top + two 56px main rows with a 16px gap + one 14px expanded row
     // + 10px bottom.
-    expect(svg.getAttribute("viewBox")).toBe("0 0 800 218");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 800 202");
 
     const bars = [...svg.querySelectorAll("rect")].map((rect) => ({
       y: Number(rect.getAttribute("y")),
       height: Number(rect.getAttribute("height")),
       opacity: rect.getAttribute("fill-opacity"),
     }));
-    // The expanded row has no bar. The active row is last in paint order,
-    // because the D3 chart reversed its sorted rows.
+    // The expanded row has no bar. Like D3, the active row comes first.
     expect(bars).toEqual([
-      { y: 80, height: 24, opacity: "0.8" },
-      { y: 152, height: 24, opacity: "1" },
+      { y: 50, height: 24, opacity: "1" },
+      { y: 122, height: 24, opacity: "0.8" },
     ]);
 
     const labels = texts(container);
@@ -124,13 +123,15 @@ describe("TanStack grouped bars parity", () => {
       ),
     ).toBe(true);
     expect(
-      labels.filter((text) => text?.includes("(16.15 - 26.85, dynamic)")),
+      labels.filter((text) =>
+        text?.includes("(min. 16.15 – max. 26.85, dynamic)"),
+      ),
     ).toHaveLength(1);
     // The value + unit + dynamic range is bold, the row name is not.
     const bold = [...svg.querySelectorAll("text[font-weight='700']")].map(
       (node) => node.textContent,
     );
-    expect(bold).toContain("24.29 Rp./kWh (16.15 - 26.85, dynamic)");
+    expect(bold).toContain("24.29 Rp./kWh (min. 16.15 – max. 26.85, dynamic)");
   });
 });
 
@@ -227,12 +228,16 @@ describe("TanStack histogram parity", () => {
     const svg = container.querySelector("svg.ts-chart") as SVGSVGElement;
     expect(svg).toBeTruthy();
 
-    const bars = [...svg.querySelectorAll("rect")];
+    const bars = [
+      ...svg.querySelectorAll('rect[data-ts-key^="histogram-bars:"]'),
+    ].map((bar) => ({
+      x: Number(bar.getAttribute("x")),
+      width: Number(bar.getAttribute("width")),
+    }));
     expect(bars.length).toBeGreaterThan(1);
-    // The hand-built histogram leaves a 1px gap on each side of a bin.
-    expect(bars.some((bar) => Number(bar.getAttribute("width")) > 0)).toBe(
-      true,
-    );
+    // Like D3, a 1px gap on the left of each bin.
+    const [first, second] = bars;
+    expect(second.x - (first.x + first.width)).toBeCloseTo(1, 1);
 
     const labels = texts(container);
     expect(labels).toContain("Min");
@@ -247,8 +252,7 @@ describe("TanStack histogram parity", () => {
       ),
     ).toContain("2.00 Rp./kWh");
 
-    // The triangle is bound to the pixel scale; reading the count scale put it
-    // thousands of pixels below the chart. It must sit on the leader line.
+    // The triangle sits on the annotation line.
     const annotationLine = svg.querySelector<SVGLineElement>(
       'line[data-ts-key*="histogram-annotation-line-ann"]',
     );

@@ -230,7 +230,7 @@ const mxYOffset = (yAnchor: number, p: TooltipPlacement) =>
       : yAnchor;
 
 // tooltip translation
-const mkTranslation = (p: TooltipPlacement) =>
+export const mkTranslation = (p: TooltipPlacement) =>
   `translate3d(${mkXTranslation(p.x, p.y)}, ${mkYTranslation(p.y)}, 0)`;
 
 type XTranslation = "-100%" | "-50%" | 0 | string;

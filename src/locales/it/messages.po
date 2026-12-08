@@ -203,6 +203,7 @@ msgstr "Anno: {p}"
 #: src/components/detail-page/cantons-comparison-range-legacy.tsx
 #: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 #: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 msgid "detail.card.title.cantons.comparison"
 msgstr "Confronto tra cantoni"
 
@@ -215,6 +216,7 @@ msgstr "Componenti della tariffa"
 #: src/components/charts-generic/histogram/histogram.stories.tsx
 #: src/components/detail-page/price-distribution-histogram-legacy.tsx
 #: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 #: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 #: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "detail.card.title.prices.distribution"
@@ -286,6 +288,14 @@ msgstr "Chiudere la finestra di dialogo"
 #: src/components/info-dialog.tsx
 msgid "dialog.infoprefix"
 msgstr "Info:"
+
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-description"
+msgstr ""
+
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-label"
+msgstr ""
 
 #: src/components/operator-documents.tsx
 msgid "download.category.annualreport"
@@ -664,7 +674,6 @@ msgstr "Altri operatori"
 #: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
 #: src/components/charts-generic/progress-overtime-chart-legacy.tsx
 #: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
-#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
 #: src/components/network-cost-trend-chart.tsx
 #: src/components/operational-standards-chart.tsx
 #: src/components/operational-standards-chart.tsx
@@ -687,6 +696,27 @@ msgstr "No"
 #: src/components/sunshine-map.tsx
 msgid "legend.yes"
 msgstr "Sì"
+
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-description.price-evolution"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime-static"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-label"
+msgstr ""
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.observations"
+msgstr ""
 
 #: src/components/list.tsx
 msgid "list.order.prices.asc"
@@ -1491,6 +1521,14 @@ msgstr "URL copiato"
 #: src/utils/page-title.tsx
 msgid "site.title"
 msgstr "Tariffe dell’elettricità in Svizzera"
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-description"
+msgstr ""
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-label"
+msgstr ""
 
 #: src/pages/sunshine/[entity]/[id]/operational-standards.tsx
 msgid "sunshine.compliance.timely-paper-submission"

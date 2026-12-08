@@ -6,6 +6,10 @@ import { DesignStory } from "src/components/storybook/base-style";
 import type { GenericObservation, PriceComponent } from "src/domain/data";
 import { getPalette } from "src/domain/helpers";
 import {
+  peerGroupOperatorId,
+  peerGroupOperatorName,
+} from "src/domain/sunshine";
+import {
   costsAndTariffs,
   powerStability,
   priceEvolutionObservations,
@@ -233,6 +237,16 @@ const progressSinglePoint = networkCostRows.slice(0, 1);
 
 const stabilityObservations = powerStability.saidi.yearlyData;
 
+// Equal to Fluxonomy Energy in 2024, so the two lines overlap there.
+const medianObservations = progressObservations
+  .filter((row) => row.operator_name === "Fluxonomy Energy")
+  .map((row) => ({
+    ...row,
+    operator_id: peerGroupOperatorId,
+    operator_name: peerGroupOperatorName,
+    rate: row.year === 2024 ? row.rate : row.rate * 0.8,
+  }));
+
 export const ProgressOvertimeMultiSeries = () => (
   <ProgressOvertimeParity
     title="Progress overtime — multi-series"
@@ -269,6 +283,15 @@ export const ProgressOvertimePowerStability = () => (
     yField="total"
     yAxisLabel="SAIDI"
     note="The shared SAIDI fixture is unbalanced: most operators only have 2024, so a missing year must not become NaN."
+  />
+);
+
+export const ProgressOvertimePeerGroupMedian = () => (
+  <ProgressOvertimeParity
+    title="Progress overtime — peer group median"
+    observations={[...progressObservations, ...medianObservations]}
+    operatorLabel="Fluxonomy Energy"
+    note="The dashed peer group median equals Fluxonomy Energy in 2024, so the overlap shows which line is drawn on top."
   />
 );
 

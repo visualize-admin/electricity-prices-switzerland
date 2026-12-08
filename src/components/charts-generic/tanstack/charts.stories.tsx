@@ -39,15 +39,13 @@ const Story = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 const lineRowsFromPriceEvolution = (): LineChartRow[] =>
-  priceEvolutionObservations.map((observation, index) => {
+  priceEvolutionObservations.map((observation) => {
     const series = observation.municipalityLabel
       ? `${observation.municipalityLabel}, ${observation.operatorLabel}`
       : String(observation.operatorLabel ?? "");
     const value = Number(observation.total);
     return {
-      id: `${series}-${String(observation.period ?? index)}`,
       x: String(observation.period ?? ""),
-      xLabel: String(observation.period ?? ""),
       y: observation.total != null && Number.isFinite(value) ? value : null,
       series,
       colorLabel: String(observation.municipalityLabel ?? series),
@@ -55,7 +53,6 @@ const lineRowsFromPriceEvolution = (): LineChartRow[] =>
   });
 
 export const LineChart = () => {
-  const formatDisplay = useFormatDisplayNumber();
   const formatAxis = useFormatAxisNumber();
   const rows = useMemo(lineRowsFromPriceEvolution, []);
   const colorDomain = [...new Set(rows.map((row) => row.colorLabel ?? ""))];
@@ -69,34 +66,27 @@ export const LineChart = () => {
       <TanStackLineChart
         rows={rows}
         ariaLabel="Electricity prices for three municipalities"
-        xAxisLabel="Year"
         yAxisLabel="Rp./kWh"
-        yFormat={formatDisplay}
         yTickFormat={formatAxis}
         colorDomain={colorDomain}
         colorMapping={colorMapping}
         palette="elcom"
-        idPrefix="story-line"
       />
     </Story>
   );
 };
 
 export const LineChartEmptyGap = () => {
-  const formatDisplay = useFormatDisplayNumber();
   return (
     <Story title="Line chart / one point and an empty gap">
       <TanStackLineChart
-        rows={priceEvolutionSinglePoint.map((observation, index) => ({
-          id: `single-${index}`,
+        rows={priceEvolutionSinglePoint.map((observation) => ({
           x: String(observation.period ?? ""),
-          xLabel: String(observation.period ?? ""),
           y: Number(observation.total),
           series: String(observation.municipalityLabel ?? "Municipality"),
           colorLabel: String(observation.municipalityLabel ?? "Municipality"),
         }))}
         ariaLabel="A single electricity price observation"
-        yFormat={formatDisplay}
         yAxisLabel="Rp./kWh"
         colorDomain={["Zwischbergen"]}
         palette="elcom"
@@ -250,7 +240,6 @@ const rangeRows = (): RangeChartRow[] => {
         minLabel: minRow?.municipalityLabel ?? cantonLabel,
         maxLabel: maxRow?.municipalityLabel ?? cantonLabel,
         median: median(values) ?? 0,
-        seriesLabel: "value",
       },
     ];
   });
@@ -317,8 +306,6 @@ export const RangeChart = () => {
         xAxisLabel="Rp./kWh"
         xFormat={formatDisplay}
         xTickFormat={formatAxis}
-        colorDomain={["value"]}
-        palette="elcom"
         sortingType="byMeasure"
         sortingOrder="asc"
         idPrefix="story-range"
@@ -330,14 +317,6 @@ export const RangeChart = () => {
 
 const groupedRows = (): GroupedBarRow[] => {
   const observations = operator31Vs814DynamicPriceComponents.observations ?? [];
-  const operators = [...new Set(observations.map((row) => row.operator))];
-  const palette = getPalette("elcom");
-  const mapping = Object.fromEntries(
-    operators.map((operator, index) => [
-      operator,
-      palette[index % palette.length],
-    ]),
-  );
   return observations
     .filter((row) => row.total != null)
     .slice(0, 10)
@@ -356,17 +335,14 @@ const groupedRows = (): GroupedBarRow[] => {
         label: `${row.operatorLabel}, ${row.municipalityLabel}`,
         value,
         colorLabel: row.operator,
-        color: mapping[row.operator],
         min: minValue,
         max: maxValue,
-        entityLabel: row.operatorLabel ?? row.municipalityLabel ?? "",
       };
     });
 };
 
 export const GroupedBars = () => {
   const formatDisplay = useFormatDisplayNumber();
-  const formatAxis = useFormatAxisNumber();
   const rows = useMemo(groupedRows, []);
   const colorDomain = [...new Set(rows.map((row) => row.colorLabel))];
   const palette = getPalette("elcom");
@@ -381,7 +357,6 @@ export const GroupedBars = () => {
         title="Total price"
         xAxisLabel="Rp./kWh"
         xFormat={formatDisplay}
-        xTickFormat={formatAxis}
         colorDomain={colorDomain}
         colorMapping={colorMapping}
         palette="elcom"

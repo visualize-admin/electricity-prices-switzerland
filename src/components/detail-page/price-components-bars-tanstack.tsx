@@ -31,7 +31,6 @@ import { detailsPriceComponents, GenericObservation } from "src/domain/data";
 import {
   getPalette,
   pivot_longer,
-  useFormatAxisNumber,
   useFormatDisplayNumber,
 } from "src/domain/helpers";
 import { RP_PER_KWH } from "src/domain/metrics";
@@ -264,7 +263,6 @@ export const PriceComponentsCard = ({
 
   const { i18n } = useLingui();
   const formatDisplay = useFormatDisplayNumber();
-  const formatAxis = useFormatAxisNumber();
   const colorMapping = React.useMemo(
     () =>
       Object.fromEntries(
@@ -418,11 +416,9 @@ export const PriceComponentsCard = ({
                   label,
                   value,
                   colorLabel: String(observation[entity] ?? label),
-                  color: colorMapping[String(observation[entity] ?? label)],
                   period: String(observation.period ?? ""),
                   min,
                   max,
-                  entityLabel: label,
                   expanded: uniqueId.includes(EXPANDED_TAG),
                   active:
                     entity === "operator" && String(observation[entity]) === id,
@@ -437,7 +433,6 @@ export const PriceComponentsCard = ({
                   title={getLocalizedLabel({ id: priceComponent })}
                   xAxisLabel={i18n._(RP_PER_KWH)}
                   xFormat={formatDisplay}
-                  xTickFormat={formatAxis}
                   colorDomain={colorDomain}
                   opacityDomain={opacityDomain}
                   colorMapping={colorMapping}

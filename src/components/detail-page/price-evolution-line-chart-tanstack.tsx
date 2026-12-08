@@ -30,11 +30,7 @@ import {
   GenericObservation,
   PriceComponent,
 } from "src/domain/data";
-import {
-  getPalette,
-  useFormatAxisNumber,
-  useFormatDisplayNumber,
-} from "src/domain/helpers";
+import { getPalette } from "src/domain/helpers";
 import { getPriceComponentUnit } from "src/domain/metrics";
 import { useQueryStateEnergyPricesDetails } from "src/domain/query-states";
 import { getLocalizedLabel, TranslationKey } from "src/domain/translation";
@@ -224,11 +220,11 @@ export const PriceEvolution = ({
     }
     const colorOrder = [id, ...(comparisonIds ?? [])];
     const operatorIndex = Object.fromEntries(
-      colorOrder.map((operatorId, i) => [operatorId, i])
+      colorOrder.map((operatorId, i) => [operatorId, i]),
     );
     return sortBy(
       relevantObservations,
-      (obs) => operatorIndex[String(obs.operator)] ?? colorOrder.length
+      (obs) => operatorIndex[String(obs.operator)] ?? colorOrder.length,
     );
   }, [fetching, relevantData, mini, priceComponent, entity, id, comparisonIds]);
 
@@ -300,50 +296,62 @@ const PriceEvolutionLineChart = (props: {
 }) => {
   const { pc, entity, i, observations, mini, highlightYear } = props;
   const { i18n } = useLingui();
-  const formatAxis = useFormatAxisNumber();
-  const formatDisplay = useFormatDisplayNumber();
 
-  const prepared = observations.map((obs, index) => {
-    const uniqueId =
-      obs.__typename === "OperatorObservation" ||
-      obs.__typename === "OperatorMeanObservation"
-        ? obs.municipalityLabel
-          ? `${obs.municipalityLabel}, ${obs.operatorLabel}`
-          : String(obs.operatorLabel ?? "")
-        : String(obs.cantonLabel ?? "");
-    const value = Number(obs[pc]);
-    return {
-      id: `${uniqueId}-${String(obs.period ?? index)}`,
-      x: String(obs.period ?? ""),
-      xLabel: String(obs.period ?? ""),
-      y: obs[pc] != null && Number.isFinite(value) ? value : null,
-      series: uniqueId,
-      colorLabel: String(obs[`${entity}Label`] ?? uniqueId),
-    };
-  });
+  // Memoized so the chart is not rebuilt on every render.
+  const { rows, colorDomain, colorMapping, hasMultipleLines } = useMemo(() => {
+    const prepared = observations.map((obs) => {
+      const uniqueId =
+        obs.__typename === "OperatorObservation" ||
+        obs.__typename === "OperatorMeanObservation"
+          ? obs.municipalityLabel
+            ? `${obs.municipalityLabel}, ${obs.operatorLabel}`
+            : String(obs.operatorLabel ?? "")
+          : String(obs.cantonLabel ?? "");
+      const value = Number(obs[pc]);
+      return {
+        x: String(obs.period ?? ""),
+        y: obs[pc] != null && Number.isFinite(value) ? value : null,
+        series: uniqueId,
+        colorLabel: String(obs[`${entity}Label`] ?? uniqueId),
+      };
+    });
 
-  const colorDomain = [...new Set(prepared.map((row) => row.colorLabel))];
+    const colorDomain = [...new Set(prepared.map((row) => row.colorLabel))];
 
-  const hasMultipleLines = new Set(prepared.map((row) => row.series)).size > 1;
+    const hasMultipleLines =
+      new Set(prepared.map((row) => row.series)).size > 1;
 
-  // The hand-built chart only uses the elcom palette when it draws a segment
-  // legend (i.e. more than one line). A single line falls back to the first
-  // d3 category colour.
-  const paletteName = hasMultipleLines ? "elcom" : "category10";
-  const paletteColors = getPalette(paletteName);
-  const colorMapping = Object.fromEntries(
-    colorDomain.map((label, index) => [
-      label,
-      paletteColors[index % paletteColors.length],
-    ]),
-  );
+    // The hand-built chart only uses the elcom palette when it draws a segment
+    // legend (i.e. more than one line). A single line falls back to the first
+    // d3 category colour.
+    const paletteName = hasMultipleLines ? "elcom" : "category10";
+    const paletteColors = getPalette(paletteName);
+    const colorMapping = Object.fromEntries(
+      colorDomain.map((label, index) => [
+        label,
+        paletteColors[index % paletteColors.length],
+      ]),
+    );
+    return { rows: prepared, colorDomain, colorMapping, hasMultipleLines };
+  }, [observations, pc, entity]);
 
-  const rows = prepared;
+  const chartTitle = getLocalizedLabel({ id: pc });
+
+  // D3 merges tooltip rows with the same color and value into "N …".
+  const groupLabel = useMemo(() => {
+    const id =
+      entity === "canton"
+        ? "cantons"
+        : entity === "operator"
+          ? "municipalities"
+          : "operators";
+    return (count: number) => `${count} ${getLocalizedLabel({ id })}`;
+  }, [entity]);
 
   return (
     <Box>
       <Box fontSize="1rem" fontWeight="bold">
-        {getLocalizedLabel({ id: pc })}
+        {chartTitle}
       </Box>
       {i === 0 && hasMultipleLines && (
         <Box
@@ -368,18 +376,23 @@ const PriceEvolutionLineChart = (props: {
       <TanStackLineChart
         rows={rows}
         mini={mini}
-        ariaLabel={`${getLocalizedLabel({ id: pc })} over time`}
-        ariaDescription="Use the pointer or keyboard to inspect the values for each municipality and year."
+        ariaLabel={t({
+          id: "line-chart.aria-label",
+          message: `${chartTitle} over time`,
+        })}
+        ariaDescription={t({
+          id: "line-chart.aria-description.price-evolution",
+          message:
+            "Use the pointer or keyboard to inspect the values for each municipality and year.",
+        })}
         yAxisLabel={i18n._(getPriceComponentUnit(pc))}
-        yFormat={formatDisplay}
-        yTickFormat={formatAxis}
         colorDomain={colorDomain}
         colorMapping={colorMapping}
-        palette={paletteName}
-        idPrefix={`price-evolution-${pc}-${i}`}
+        tooltipType={hasMultipleLines ? "multiple" : "single"}
         highlightX={highlightYear != null ? String(highlightYear) : undefined}
         showHighlight={mini}
         showRuler={hasMultipleLines}
+        groupLabel={groupLabel}
       />
     </Box>
   );

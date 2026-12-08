@@ -203,6 +203,7 @@ msgstr "detail.card.subtitle.year"
 #: src/components/detail-page/cantons-comparison-range-legacy.tsx
 #: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 #: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 msgid "detail.card.title.cantons.comparison"
 msgstr "detail.card.title.cantons.comparison"
 
@@ -215,6 +216,7 @@ msgstr "detail.card.title.price.components"
 #: src/components/charts-generic/histogram/histogram.stories.tsx
 #: src/components/detail-page/price-distribution-histogram-legacy.tsx
 #: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 #: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 #: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "detail.card.title.prices.distribution"
@@ -286,6 +288,14 @@ msgstr "dialog.close"
 #: src/components/info-dialog.tsx
 msgid "dialog.infoprefix"
 msgstr "dialog.infoprefix"
+
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-description"
+msgstr "dots-chart.aria-description"
+
+#: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
+msgid "dots-chart.aria-label"
+msgstr "dots-chart.aria-label"
 
 #: src/components/operator-documents.tsx
 msgid "download.category.annualreport"
@@ -662,7 +672,6 @@ msgstr "legend-item.other-operators"
 #: src/components/charts-generic/latest-year-dots-chart-view-tanstack.tsx
 #: src/components/charts-generic/progress-overtime-chart-legacy.tsx
 #: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
-#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
 #: src/components/network-cost-trend-chart.tsx
 #: src/components/operational-standards-chart.tsx
 #: src/components/operational-standards-chart.tsx
@@ -685,6 +694,27 @@ msgstr "legend.no"
 #: src/components/sunshine-map.tsx
 msgid "legend.yes"
 msgstr "legend.yes"
+
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-description.price-evolution"
+msgstr "line-chart.aria-description.price-evolution"
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime"
+msgstr "line-chart.aria-description.progress-overtime"
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.aria-description.progress-overtime-static"
+msgstr "line-chart.aria-description.progress-overtime-static"
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+#: src/components/detail-page/price-evolution-line-chart-tanstack.tsx
+msgid "line-chart.aria-label"
+msgstr "line-chart.aria-label"
+
+#: src/components/charts-generic/progress-overtime-chart-tanstack.tsx
+msgid "line-chart.observations"
+msgstr "line-chart.observations"
 
 #: src/components/list.tsx
 msgid "list.order.prices.asc"
@@ -1489,6 +1519,14 @@ msgstr "share.url-copied"
 #: src/utils/page-title.tsx
 msgid "site.title"
 msgstr "site.title"
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-description"
+msgstr "stacked-bars-chart.aria-description"
+
+#: src/components/power-stability-horizontal-stacked-bars-tanstack.tsx
+msgid "stacked-bars-chart.aria-label"
+msgstr "stacked-bars-chart.aria-label"
 
 #: src/pages/sunshine/[entity]/[id]/operational-standards.tsx
 msgid "sunshine.compliance.timely-paper-submission"

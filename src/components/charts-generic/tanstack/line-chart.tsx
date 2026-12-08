@@ -1,24 +1,30 @@
 import {
   type ChartPoint,
   type ChartTooltipContent,
-  type ChartValue,
   createMark,
   defineChart,
   dot,
   lineY,
   link,
+  ruleX,
+  type SceneLabel,
   whenFocused,
 } from "@tanstack/charts";
 import { crosshair } from "@tanstack/charts/crosshair";
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react/tooltip";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
-import { extent, max, min, scaleLinear, scaleTime } from "d3";
-import { useMemo } from "react";
+import { scaleTime } from "d3";
+import { useCallback, useMemo } from "react";
 
-import { getHighlightLabelY } from "src/components/charts-generic/interaction/highlight-indicator";
 import {
+  getHighlightLabelY,
+  pickHighlightDate,
+} from "src/components/charts-generic/interaction/highlight-indicator";
+import {
+  getPalette,
   parseDate,
   useFormatAxisNumber,
   useFormatDisplayNumber,
@@ -28,22 +34,15 @@ import {
 import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 
 import {
-  ChartTooltipCard,
-  getChartHeight,
-  haloLabelNodes,
-  makeColorScale,
-  renderChartSvgTagged,
-  tagMark,
-  TooltipRow,
+  getDomainFraction,
+  renderChartTooltipBody,
+  type SidedTooltipContent,
+  type TooltipRow,
   useChartFrame,
 } from "./chart-shared";
 
-import type { SceneLabel } from "@tanstack/charts";
-
 export type LineChartRow = {
-  id: string;
   x: string;
-  xLabel?: string;
   y: number | null;
   series: string;
   colorLabel?: string;
@@ -53,723 +52,515 @@ type TanStackLineChartProps = {
   rows: LineChartRow[];
   ariaLabel: string;
   ariaDescription?: string;
-  xAxisLabel?: string;
   yAxisLabel?: string;
-  /** Number formatter used by the tooltip (and by default for the y ticks). */
-  yFormat?: (value: number) => string;
-  /** Number formatter used by the y ticks. Defaults to the axis formatter. */
   yTickFormat?: (value: number) => string;
-  /** Date formatter used by the x ticks. Defaults to the short-date formatter. */
-  xTickFormat?: (value: Date) => string;
   colorDomain: string[];
   colorMapping?: Record<string, string>;
   palette?: string;
-  aspectRatio?: number;
-  minHeight?: number;
   mini?: boolean;
-  idPrefix?: string;
-  /**
-   * Fill absent x values per series with null rows so lines break at gaps.
-   * Off by default: the hand-built chart connects consecutive observations
-   * and only breaks a line at its own start/end.
-   */
-  fillGaps?: boolean;
-  /** Optional vertical marker (for the highlighted year in mini charts). */
   highlightX?: string;
-  /** Show the highlight annotation in mini mode. Progress charts do not. */
   showHighlight?: boolean;
-  /** Draw the vertical ruler and its x label while a point is focused. */
   showRuler?: boolean;
-  /** Series drawn with the peer-group dash pattern. */
   medianSeries?: string;
-  /** Optional display label for a series (e.g. the localised peer median). */
   seriesLabel?: (series: string) => string;
-  /** Force the tooltip presentation; defaults to single/multiple from the data. */
+  groupLabel?: (count: number) => string;
   tooltipType?: "single" | "multiple";
-  /** Disable pointer/keyboard inspection (e.g. the "all operators" view). */
   interactive?: boolean;
 };
 
+type Row = LineChartRow & { xValue: Date; y: number };
 type Point = ChartPoint<unknown, Date, number>;
-type PreparedRow = LineChartRow & { xValue: Date };
 
-const FOCUS_POINT_RADIUS = 3;
-const SINGLE_POINT_RADIUS = 2;
+// Chart height = plot width × ASPECT_RATIO + MARGIN_TOP + MARGIN_BOTTOM.
+// The unit line ("ct./kWh") is HTML above the SVG and takes UNIT_HEIGHT of
+// the top margin, so the plot starts at the same place with or without it.
+const ASPECT_RATIO = 0.2;
+const MARGIN_TOP = 50;
+const MARGIN_BOTTOM = 40;
+const MARGIN_RIGHT = { default: 40, mini: 12 };
+// Guess for the price-label width, only to compute the height; TanStack measures the real one.
+const LEFT_MARGIN_ESTIMATE = 40;
+
+const UNIT_PADDING_TOP = 14;
+const UNIT_LINE_HEIGHT = 18;
+const UNIT_GAP = 8;
+const UNIT_HEIGHT = UNIT_PADDING_TOP + UNIT_LINE_HEIGHT + UNIT_GAP;
+
+const PX_PER_X_TICK = 90;
+const MIN_X_TICKS = 2;
+const PX_PER_Y_TICK = 50;
+const MIN_Y_TICKS = 2;
+const MAX_Y_TICKS = 4;
+const FLAT_Y_MIN_TOP = 5;
+
 const LINE_WIDTH = 2;
 const MEDIAN_DASH = "10,5,3,5";
+const HIGHLIGHT_DASH = "2 2";
+const SINGLE_POINT_RADIUS = 2;
+const FOCUS_POINT_RADIUS = 2.5;
 const HIGHLIGHT_DOT_RADIUS = 5;
 const HIGHLIGHT_LABEL_GAP = 10;
 const RULER_LABEL_FONT_SIZE = 14;
+const RULER_LABEL_OFFSET = 16;
 
-/**
- * Fixed margins kept for parity with the hand-built chart. `left` is measured
- * by the solver; the estimate below only feeds the height policy.
- */
-const MARGINS = { top: 50, bottom: 40, right: 40 } as const;
-const COMPACT_RIGHT_MARGIN = 12;
-const ESTIMATED_LEFT_MARGIN = 40;
+const rowKey = (row: Row) => `${row.series}|${row.x}`;
+const identity = (series: string) => series;
 
-/**
- * The legacy y title's centre sat 17px below the container top, i.e. 33px
- * above the plot. Positioning from the resolved plot avoids guessing margins.
- */
-const TITLE_OFFSET_Y = -33;
-
-const getLineYDomain = (values: readonly number[]): [number, number] => {
-  const finite = values.filter((value) => Number.isFinite(value));
-  if (finite.length === 0) return [0, 0];
-  const yMin = min(finite) ?? 0;
-  const yMax = max(finite) ?? yMin;
-  // Match the hand-built line chart: a flat series gets a readable domain.
-  if (yMin === yMax) return [0, Math.max(5, Math.ceil(yMax))];
-  return [yMin, yMax];
-};
-
-const completeLineRows = (
-  rows: PreparedRow[],
-  xValues: string[],
-): PreparedRow[] => {
-  const bySeries = new Map<string, Map<string, PreparedRow>>();
-  for (const row of rows) {
-    const seriesRows = bySeries.get(row.series) ?? new Map();
-    seriesRows.set(row.x, row);
-    bySeries.set(row.series, seriesRows);
+const groupPoints = (points: readonly Point[], enabled: boolean) => {
+  if (!enabled) return points.map((point) => [point]);
+  const groups = new Map<string, Point[]>();
+  for (const point of points) {
+    const row = point.datum as Row;
+    const key = `${row.colorLabel ?? row.series}|${point.yValue}`;
+    groups.set(key, [...(groups.get(key) ?? []), point]);
   }
-
-  return [...bySeries.entries()].flatMap(([series, seriesRows]) =>
-    xValues.map((x) => {
-      const row = seriesRows.get(x);
-      if (row) return row;
-      const sample = seriesRows.values().next().value as
-        | PreparedRow
-        | undefined;
-      return {
-        id: `${series}\u0000${x}`,
-        x,
-        xValue: parseDate(x),
-        y: null,
-        series,
-        colorLabel: sample?.colorLabel,
-      };
-    }),
-  );
+  return [...groups.values()];
 };
 
-const lineKey = (row: LineChartRow) => `${row.series}\u0000${row.x}`;
-const xKey = (row: PreparedRow) => row.xValue;
-const identitySeries = (series: string) => series;
-
 /**
- * Sort the input into the row sets each mark needs. A series with several
- * observations becomes a line; a lone observation would disappear in the line
- * mark, so it is collected separately and drawn as a dot.
+ * Split rows into what each mark draws. `lineY` draws nothing for a series
+ * with a single value, so those rows are drawn as dots instead.
  */
-const prepareLineRows = (
-  rows: LineChartRow[],
-  {
-    fillGaps,
-    medianSeries,
-  }: { fillGaps: boolean; medianSeries: string | undefined },
-) => {
-  const xValues = [...new Set(rows.map((row) => row.x))].sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true }),
-  );
-  const ordered = [...rows]
+const prepareRows = (rows: LineChartRow[], medianSeries?: string) => {
+  const validRows: Row[] = rows
+    .filter((row): row is LineChartRow & { y: number } => row.y != null)
     .map((row) => ({ ...row, xValue: parseDate(row.x) }))
-    .sort(
-      (a, b) =>
-        a.series.localeCompare(b.series) ||
-        a.x.localeCompare(b.x, undefined, { numeric: true }),
-    );
-  const complete = fillGaps ? completeLineRows(ordered, xValues) : ordered;
-
-  const values = complete.flatMap((row) =>
-    row.y != null && Number.isFinite(row.y) ? [row.y] : [],
-  );
-  const pointCount = new Map<string, number>();
-  for (const row of complete) {
-    if (row.y == null) continue;
-    pointCount.set(row.series, (pointCount.get(row.series) ?? 0) + 1);
+    .sort((a, b) => +a.xValue - +b.xValue);
+  const count = new Map<string, number>();
+  for (const row of validRows) {
+    count.set(row.series, (count.get(row.series) ?? 0) + 1);
   }
-  const isLine = (row: PreparedRow) => (pointCount.get(row.series) ?? 0) > 1;
-  const multiPointRows = complete.filter(isLine);
-  const isMedian = (row: PreparedRow) => row.series === medianSeries;
-  const [firstX, lastX] = extent(complete, (row) => row.xValue);
-  const xDomain: [Date, Date] = [firstX ?? new Date(0), lastX ?? new Date(0)];
-
+  const lines = validRows.filter((row) => count.get(row.series)! > 1);
   return {
-    xValues,
-    complete,
-    mainRows: medianSeries
-      ? multiPointRows.filter((row) => !isMedian(row))
-      : multiPointRows,
-    medianRows: medianSeries ? multiPointRows.filter(isMedian) : [],
-    singlePointRows: complete.filter((row) => !isLine(row) && row.y != null),
-    hasMultipleSeries: pointCount.size > 1,
-    xDomain,
-    yScale: scaleLinear().domain(getLineYDomain(values)).nice(4),
+    xValues: [...new Set(validRows.map((row) => +row.xValue))].map(
+      (time) => new Date(time),
+    ),
+    mainRows: lines.filter((row) => row.series !== medianSeries),
+    medianRows: lines.filter((row) => row.series === medianSeries),
+    singlePointRows: validRows.filter((row) => count.get(row.series) === 1),
+    validRows,
   };
 };
 
-type LineHighlight = {
-  xValue: Date;
-  y: number;
-  yMin: number;
-  label: string;
+const getYScale = (rows: Row[]) => {
+  const ys = rows.map((row) => row.y);
+  const [yMin, yMax] = ys.length ? [Math.min(...ys), Math.max(...ys)] : [0, 0];
+  return scaleLinear()
+    .domain(
+      yMin === yMax
+        ? [0, Math.max(FLAT_Y_MIN_TOP, Math.ceil(yMax))]
+        : [yMin, yMax],
+    )
+    .nice(MAX_Y_TICKS);
 };
 
-/** The requested x, or the closest x by year when it is not in the data. */
-const pickNearestX = (
-  xValues: string[],
+/**
+ * Uses the first row at the year on purpose and shows nothing if it has no
+ * value, the same rule as the legacy chart.
+ */
+const getHighlight = (
+  rows: LineChartRow[],
+  xValues: Date[],
   highlightX: string | undefined,
-): string | undefined => {
-  if (xValues.length === 0) return undefined;
-  const wanted = highlightX ?? xValues[xValues.length - 1];
-  if (xValues.includes(wanted)) return wanted;
-  const year = parseDate(wanted).getFullYear();
-  const yearDistance = (x: string) =>
-    Math.abs(parseDate(x).getFullYear() - year);
-  return xValues.reduce((best, x) =>
-    yearDistance(x) < yearDistance(best) ? x : best,
-  );
-};
-
-/** Pixel points per series, sorted by x, used for label collision avoidance. */
-const toPixelLines = (
-  rows: PreparedRow[],
-  xScale: (value: Date) => number,
-  yScale: (value: number) => number,
 ) => {
-  const bySeries = new Map<string, { x: number; y: number }[]>();
-  for (const row of rows) {
-    if (row.y == null) continue;
-    const line = bySeries.get(row.series) ?? [];
-    line.push({ x: xScale(row.xValue), y: yScale(row.y) });
-    bySeries.set(row.series, line);
-  }
-  return [...bySeries.values()].map((line) =>
-    line.sort((a, b) => a.x - b.x),
+  const date = pickHighlightDate(
+    xValues,
+    highlightX ? parseDate(highlightX).getFullYear() : undefined,
   );
+  const row = date
+    ? rows.find((row) => +parseDate(row.x) === +date)
+    : undefined;
+  return date && row?.y != null ? [{ ...row, y: row.y, xValue: date }] : [];
 };
 
-type HighlightLabelDatum = {
-  id: string;
-  x: Date;
-  y: number;
-  text: string;
-};
-
-/**
- * The highlight label is positioned against the final plot bounds and the
- * resolved scales, so the collision pass never works from guessed margins.
- */
-const highlightLabelMark = (
-  rows: PreparedRow[],
-  data: HighlightLabelDatum[],
-  options: {
-    id: string;
-    fontSize: number;
-    fontWeight: number;
-    fill: string;
-    haloColor: string;
-  },
+const highlightLabel = (
+  highlight: { xValue: Date; y: number; text: string },
+  rows: Row[],
+  style: { fontSize: number; fill: string; halo: string },
 ) =>
-  createMark<HighlightLabelDatum, Date, number>(({ markIndex }) => {
-    const id = options.id ?? `highlight-label-${markIndex}`;
-    return {
-      id,
-      channels: {
-        x: { scale: "x", values: data.map((datum) => datum.x) },
-        y: { scale: "y", values: data.map((datum) => datum.y) },
-      },
-      render: ({ scales, chart }) => {
-        // Collision logic works in plot space; the emitted nodes add the
-        // resolved plot origin back.
-        const toX = (value: Date) => scales.x.map(value) - chart.x;
-        const toY = (value: number) => scales.y.map(value) - chart.y;
-        const children = data.flatMap((datum) => {
-          const x = toX(datum.x);
-          const y = toY(datum.y);
-          const onRight = x < chart.width / 2;
-          // Same approximation as the legacy indicator: SVG text is not measured.
-          const labelWidth = datum.text.length * options.fontSize * 0.6;
-          const labelX0 = onRight
-            ? x + HIGHLIGHT_LABEL_GAP
-            : x - HIGHLIGHT_LABEL_GAP - labelWidth;
-          const labelY = getHighlightLabelY({
-            anchorY: y,
-            labelX0,
-            labelX1: labelX0 + labelWidth,
-            labelHeight: options.fontSize * 1.2,
-            lines: toPixelLines(rows, toX, toY),
-            chartHeight: chart.height,
-          });
-          const label: SceneLabel = {
-            kind: "label",
-            key: `${id}:${datum.id}`,
-            x:
-              chart.x +
-              (onRight ? x + HIGHLIGHT_LABEL_GAP : x - HIGHLIGHT_LABEL_GAP),
-            y: chart.y + labelY,
-            text: datum.text,
-            anchor: onRight ? "start" : "end",
-            baseline: "middle",
-            fontSize: options.fontSize,
-            fontWeight: options.fontWeight,
-          };
-          return haloLabelNodes(label, {
-            fill: options.fill,
-            haloColor: options.haloColor,
-          });
-        });
-        return {
-          nodes: [
-            {
-              kind: "group",
-              key: id,
-              className: "ts-chart__text",
-              ariaHidden: true,
-              children,
-            },
-          ],
-        };
-      },
-    };
-  });
+  createMark<never, Date, number>(() => ({
+    id: "highlight-label",
+    channels: {},
+    render: ({ scales, chart }) => {
+      const toPlot = (x: Date, y: number) => ({
+        x: scales.x.map(x) - chart.x,
+        y: scales.y.map(y) - chart.y,
+      });
+      const lines = new Map<string, { x: number; y: number }[]>();
+      for (const row of rows) {
+        const line = lines.get(row.series) ?? [];
+        line.push(toPlot(row.xValue, row.y));
+        lines.set(row.series, line);
+      }
 
-/**
- * The y title is horizontal at the top-left, which TanStack's rotated y axis
- * label cannot express. It is scene-anchored and deliberately a custom mark so
- * it does not participate in automatic margin measurement.
- */
-const chartTitleMark = (
-  title: string,
-  options: {
-    id: string;
-    fontSize: number;
-    fill: string;
-    haloColor: string;
-    dy: number;
-  },
-) =>
-  createMark<{ id: string; text: string }, ChartValue, ChartValue>(
-    ({ markIndex }) => {
-      const id = options.id ?? `chart-title-${markIndex}`;
+      const anchor = toPlot(highlight.xValue, highlight.y);
+      const onRight = anchor.x < chart.width / 2;
+      const width = highlight.text.length * style.fontSize * 0.6;
+      const labelX = onRight
+        ? anchor.x + HIGHLIGHT_LABEL_GAP
+        : anchor.x - HIGHLIGHT_LABEL_GAP;
+      const labelX0 = onRight ? labelX : labelX - width;
+      const labelY = getHighlightLabelY({
+        anchorY: anchor.y,
+        labelX0,
+        labelX1: labelX0 + width,
+        labelHeight: style.fontSize * 1.2,
+        lines: [...lines.values()],
+        chartHeight: chart.height,
+      });
+
+      const label: Omit<SceneLabel, "key" | "style"> = {
+        kind: "label",
+        x: chart.x + labelX,
+        y: chart.y + labelY,
+        text: highlight.text,
+        anchor: onRight ? "start" : "end",
+        baseline: "middle",
+        fontSize: style.fontSize,
+        fontWeight: 700,
+        ariaHidden: true,
+        focusOpacity: ({ focus }) => (focus ? 0 : undefined),
+      };
       return {
-        id,
-        channels: {},
-        render: ({ chart }) => {
-          if (!title) return { nodes: [] };
-          const label: SceneLabel = {
-            kind: "label",
-            key: `${id}:title`,
-            x: 0,
-            y: chart.y + options.dy,
-            text: title,
-            anchor: "start",
-            baseline: "middle",
-            fontSize: options.fontSize,
-          };
-          return {
-            nodes: [
-              {
-                kind: "group",
-                key: id,
-                className: "ts-chart__text",
-                ariaHidden: true,
-                children: haloLabelNodes(label, {
-                  fill: options.fill,
-                  haloColor: options.haloColor,
-                }),
-              },
-            ],
-          };
-        },
+        nodes: [
+          {
+            ...label,
+            key: "highlight-label:halo",
+            style: {
+              fill: "none",
+              stroke: style.halo,
+              strokeWidth: 3,
+              lineJoin: "round",
+            },
+          },
+          {
+            ...label,
+            key: "highlight-label:text",
+            style: { fill: style.fill },
+          },
+        ],
       };
     },
-  );
+  }));
 
 export const TanStackLineChart = ({
   rows,
   ariaLabel,
   ariaDescription,
-  xAxisLabel,
   yAxisLabel,
-  yFormat,
   yTickFormat,
-  xTickFormat,
   colorDomain,
   colorMapping,
   palette = "elcom2",
-  aspectRatio = 0.2,
-  minHeight = 0,
   mini = false,
-  idPrefix,
-  fillGaps = false,
   highlightX,
   showHighlight = false,
   showRuler = false,
   medianSeries,
-  seriesLabel,
-  tooltipType,
+  seriesLabel = identity,
+  groupLabel,
+  tooltipType = "multiple",
   interactive = true,
 }: TanStackLineChartProps) => {
   const { ref, width, theme } = useChartFrame();
-  const formatAxis = useFormatAxisNumber();
-  const formatDisplay = useFormatDisplayNumber();
-  const formatShortDate = useFormatShortDateAuto();
-  const formatFullDate = useFormatFullDateAuto();
-  const formatY = yTickFormat ?? formatAxis;
-  const formatValue = yFormat ?? formatDisplay;
-  const formatX = xTickFormat ?? formatShortDate;
-  const formatSeries = seriesLabel ?? identitySeries;
+  const defaultFormatAxis = useFormatAxisNumber();
+  const formatAxis = yTickFormat ?? defaultFormatAxis;
+  const formatValue = useFormatDisplayNumber();
+  const formatYear = useFormatShortDateAuto();
+  const formatDate = useFormatFullDateAuto();
+  const unit = yAxisLabel ? ` ${yAxisLabel}` : "";
 
-  const rightMargin = mini ? COMPACT_RIGHT_MARGIN : MARGINS.right;
-  const height = getChartHeight({
-    width,
-    aspectRatio,
-    minHeight,
-    chrome: {
-      horizontal: ESTIMATED_LEFT_MARGIN + rightMargin,
-      vertical: MARGINS.top + MARGINS.bottom,
-    },
-  });
-
-  const prepared = useMemo(
-    () => prepareLineRows(rows, { fillGaps, medianSeries }),
-    [rows, fillGaps, medianSeries],
+  const marginRight = mini ? MARGIN_RIGHT.mini : MARGIN_RIGHT.default;
+  const unitHeight = yAxisLabel ? UNIT_HEIGHT : 0;
+  const marginTop = MARGIN_TOP - unitHeight;
+  const height =
+    Math.max(1, width - LEFT_MARGIN_ESTIMATE - marginRight) * ASPECT_RATIO +
+    MARGIN_TOP +
+    MARGIN_BOTTOM -
+    unitHeight;
+  const plotHeight = height - marginTop - MARGIN_BOTTOM;
+  const maxXTicks = Math.max(MIN_X_TICKS, Math.floor(width / PX_PER_X_TICK));
+  const yTickCount = Math.max(
+    Math.min(plotHeight / PX_PER_Y_TICK, MAX_Y_TICKS),
+    MIN_Y_TICKS,
   );
 
-  const multipleTooltip =
-    tooltipType == null
-      ? prepared.hasMultipleSeries
-      : tooltipType === "multiple";
+  const isMultiSeries = tooltipType === "multiple";
+  const mergeEqualRows = isMultiSeries && !!groupLabel;
 
-  const colorScale = useMemo(
-    () =>
-      makeColorScale({
-        domain: [
-          ...new Set([
-            ...colorDomain,
-            ...rows.flatMap((row) => (row.colorLabel ? [row.colorLabel] : [])),
-          ]),
-        ],
-        palette,
-        overrides: colorMapping,
+  const tooltipContent = useCallback(
+    (
+      points: readonly Point[],
+    ): ChartTooltipContent & { rows: TooltipRow[] } => ({
+      title: points[0] ? formatDate(points[0].xValue) : undefined,
+      rows: groupPoints(points, mergeEqualRows).map((group) => {
+        const value = `${formatValue(group[0].yValue)}${unit}`;
+        if (!isMultiSeries) return { label: value, value: "" };
+        const label =
+          group.length > 1 && groupLabel
+            ? groupLabel(group.length)
+            : seriesLabel((group[0].datum as Row).series);
+        return { label, value, color: group[0].color, symbol: "line" };
       }),
-    [colorDomain, colorMapping, palette, rows],
+    }),
+    [
+      formatDate,
+      formatValue,
+      seriesLabel,
+      groupLabel,
+      unit,
+      isMultiSeries,
+      mergeEqualRows,
+    ],
   );
-
-  // The first observation at each x, used to place the highlight.
-  const pointsByX = useMemo(() => {
-    const points = new Map<string, LineChartRow>();
-    for (const row of rows) {
-      if (row.y != null && !points.has(row.x)) points.set(row.x, row);
-    }
-    return points;
-  }, [rows]);
-
-  const highlight = useMemo((): LineHighlight | undefined => {
-    if (!showHighlight && highlightX == null) return undefined;
-    const targetX = pickNearestX(
-      prepared.xValues.filter((x) => pointsByX.has(x)),
-      highlightX,
-    );
-    const row = targetX ? pointsByX.get(targetX) : undefined;
-    if (!row || row.y == null) return undefined;
-
-    return {
-      xValue: parseDate(row.x),
-      y: row.y,
-      yMin: prepared.yScale.domain()[0],
-      label: `${formatDisplay(row.y)}${yAxisLabel ? ` ${yAxisLabel}` : ""}`,
-    };
-  }, [
-    highlightX,
-    showHighlight,
-    prepared,
-    pointsByX,
-    formatDisplay,
-    yAxisLabel,
-  ]);
 
   const definition = useMemo(() => {
-    const xScale = scaleTime().domain(prepared.xDomain);
+    const prepared = prepareRows(rows, medianSeries);
+    const xDomain = [
+      +prepared.xValues[0],
+      +prepared.xValues[prepared.xValues.length - 1],
+    ];
+    const yScale = getYScale(prepared.validRows);
+    const highlight = showHighlight
+      ? getHighlight(rows, prepared.xValues, highlightX)
+      : [];
 
-    const lineMark = (id: string, source: PreparedRow[], dash?: string) =>
+    const paletteColors = getPalette(palette);
+    const colorKeys = [
+      ...new Set([...colorDomain, ...rows.flatMap((r) => r.colorLabel ?? [])]),
+    ];
+
+    const lineMark = (id: string, source: Row[], dash?: string) =>
       lineY(source, {
         id,
-        x: xKey,
+        x: "xValue",
         y: "y",
         z: "series",
         color: "colorLabel",
-        key: lineKey,
-        points: false,
+        key: rowKey,
         strokeWidth: LINE_WIDTH,
         strokeDasharray: dash,
-        lineCap: "round",
-        // The hand-built path set only linecap; keep SVG's miter joins.
         lineJoin: "miter",
       });
 
-    // A switched-off highlight contributes no rows, and the marks below draw
-    // nothing without rows.
-    const highlightRuleRows = highlight
-      ? [
-          {
-            id: "highlight-rule",
-            x1: highlight.xValue,
-            x2: highlight.xValue,
-            y1: highlight.y,
-            y2: highlight.yMin,
-          },
-        ]
-      : [];
-    const highlightDotRows = highlight
-      ? [{ x: highlight.xValue, y: highlight.y }]
-      : [];
-    const highlightLabelRows: HighlightLabelDatum[] = highlight
-      ? [
-          {
-            id: "highlight-label",
-            x: highlight.xValue,
-            y: highlight.y,
-            text: highlight.label,
-          },
-        ]
-      : [];
-    const guideColor = theme.palette.secondary[300];
-
+    // Marks are painted in this order, bottom to top.
     return defineChart({
-      // Marks render whatever rows they are given. Empty collections simply
-      // draw nothing, so the mark list stays flat and readable.
       marks: [
-        tagMark(lineMark("lines", prepared.mainRows)),
-        tagMark(lineMark("median-line", prepared.medianRows, MEDIAN_DASH)),
-        tagMark(
-          dot(prepared.singlePointRows, {
-            id: "single-points",
-            x: xKey,
-            y: "y",
-            z: "series",
-            color: "colorLabel",
-            key: lineKey,
-            r: SINGLE_POINT_RADIUS,
+        // The operators paint over the median, as in D3.
+        lineMark("median-line", prepared.medianRows, MEDIAN_DASH),
+        lineMark("lines", prepared.mainRows),
+        dot(prepared.singlePointRows, {
+          id: "single-points",
+          x: "xValue",
+          y: "y",
+          z: "series",
+          color: "colorLabel",
+          key: rowKey,
+          r: SINGLE_POINT_RADIUS,
+        }),
+
+        decorative(
+          link(highlight, {
+            id: "highlight-rule",
+            x1: "xValue",
+            x2: "xValue",
+            y1: "y",
+            y2: () => yScale.domain()[0],
+            stroke: theme.palette.secondary[300],
+            strokeWidth: 1,
+            strokeDasharray: HIGHLIGHT_DASH,
+            lineCap: "butt",
           }),
         ),
         decorative(
-          tagMark(
-            link(highlightRuleRows, {
-              id: "highlight-rule",
-              x1: "x1",
-              x2: "x2",
-              y1: "y1",
-              y2: "y2",
-              stroke: guideColor,
-              strokeWidth: 1,
-              strokeDasharray: "2 2",
-              lineCap: "round",
-            }),
-          ),
+          dot(highlight, {
+            id: "highlight-dot",
+            x: "xValue",
+            y: "y",
+            r: HIGHLIGHT_DOT_RADIUS,
+            fill: theme.annotationColor,
+            stroke: theme.backgroundColor,
+            strokeWidth: 2,
+          }),
         ),
-        decorative(
-          tagMark(
-            dot(highlightDotRows, {
-              id: "highlight-dot",
-              x: "x",
-              y: "y",
-              r: HIGHLIGHT_DOT_RADIUS,
-              fill: theme.annotationColor,
-              stroke: theme.backgroundColor,
-              strokeWidth: 2,
-            }),
-          ),
-        ),
-        decorative(
-          tagMark(
-            highlightLabelMark(prepared.complete, highlightLabelRows, {
-              id: "highlight-label",
+        ...highlight.map((row) =>
+          highlightLabel(
+            {
+              xValue: row.xValue,
+              y: row.y,
+              text: `${formatValue(row.y)}${unit}`,
+            },
+            prepared.validRows,
+            {
               fontSize: theme.annotationFontSize,
-              fontWeight: 700,
               fill: theme.domainColor,
-              haloColor: theme.backgroundColor,
-            }),
+              halo: theme.backgroundColor,
+            },
           ),
         ),
-        decorative(
-          tagMark(
-            chartTitleMark(yAxisLabel ?? "", {
-              id: "y-axis-label",
-              fontSize: theme.labelFontSize,
-              fill: theme.axisLabelColor,
-              haloColor: theme.backgroundColor,
-              dy: TITLE_OFFSET_Y,
-            }),
-          ),
-        ),
+
+        // Hover line as a normal mark, so the hover dots below paint on top
+        // of it. The crosshair can only paint above or below all marks.
         ...(showRuler
           ? [
-              tagMark(
-                crosshair<Date, number>({
-                  x: {
-                    label: {
-                      format: (value) => formatX(value),
-                      fill: theme.domainColor,
-                      fontSize: RULER_LABEL_FONT_SIZE,
-                      fontWeight: 700,
-                      offset: 6,
-                    },
-                    stroke: guideColor,
+              whenFocused(
+                ruleX(
+                  prepared.xValues.map((xValue) => ({
+                    id: String(+xValue),
+                    xValue,
+                  })),
+                  {
+                    id: "ruler",
+                    x: "xValue",
+                    stroke: theme.domainColor,
                     strokeOpacity: 1,
                     strokeWidth: 1,
-                    strokeDasharray: "2 2",
                   },
-                  y: false,
-                }),
-              ),
-            ]
-          : []),
-        ...(interactive
-          ? [
-              whenFocused(
-                tagMark(
-                  dot(prepared.complete, {
-                    id: "focus-dots",
-                    x: xKey,
-                    y: "y",
-                    z: "series",
-                    color: "colorLabel",
-                    key: lineKey,
-                    r: FOCUS_POINT_RADIUS,
-                    stroke: theme.markBorderColor,
-                    strokeWidth: 1,
-                  }),
                 ),
                 { match: "x" },
               ),
             ]
           : []),
+        whenFocused(
+          dot(prepared.validRows, {
+            id: "focus-dots",
+            x: "xValue",
+            y: "y",
+            z: "series",
+            color: "colorLabel",
+            key: rowKey,
+            r: FOCUS_POINT_RADIUS,
+            stroke: theme.markBorderColor,
+            strokeWidth: 1,
+          }),
+          { match: "x" },
+        ),
+        ...(showRuler
+          ? [
+              // Only the year label; the line is the "ruler" mark above.
+              crosshair<Date, number>({
+                x: {
+                  label: {
+                    format: formatYear,
+                    fontSize: RULER_LABEL_FONT_SIZE,
+                    fontWeight: 700,
+                    offset: RULER_LABEL_OFFSET,
+                  },
+                  strokeOpacity: 0,
+                },
+                y: false,
+              }),
+            ]
+          : []),
       ],
       scales: {
         x: {
-          scale: xScale,
+          scale: scaleTime,
           axis: {
-            label: xAxisLabel,
             line: { stroke: theme.axisLineColor, strokeOpacity: 1 },
             ticks: {
-              // Candidate count is data granularity, not layout: never invent
-              // ticks between observations (yearly data must not get months).
-              count: Math.max(1, prepared.xValues.length),
+              ...(prepared.xValues.length <= maxXTicks
+                ? { values: prepared.xValues }
+                : { count: maxXTicks }),
               size: 4,
-              padding: 0,
-              line: { stroke: theme.gridColor, strokeWidth: 1 },
-              format: (value) => formatX(value as Date),
+              line: { stroke: theme.gridColor, strokeOpacity: 1 },
+              format: (value) => formatYear(value as Date),
             },
-            // The hand-built axis places the x label baseline 15.5px below the
-            // plot (4px tick + 3px padding + 0.71em). TanStack already adds
-            // 0.8em for the text box, so add the remaining 2px.
             tickLabels: {
               fontSize: theme.labelFontSize,
-              opacity: 1,
-              dy: 2,
+              // Hide the axis year under the bold ruler year.
+              opacity: ({ value, focus }) =>
+                showRuler && focus && +focus.primary.xValue === +value ? 0 : 1,
             },
           },
         },
         y: {
-          scale: prepared.yScale,
-          grid: {
-            stroke: theme.gridColor,
-            strokeOpacity: 1,
-            strokeWidth: 1,
-          },
+          scale: yScale,
+          grid: true,
           axis: {
             line: false,
             ticks: {
-              size: 4,
-              padding: 6,
+              values: yScale.ticks(yTickCount),
               line: false,
-              format: (value) => formatY(value),
+              format: (value) => formatAxis(value),
             },
             tickLabels: { fontSize: theme.labelFontSize, opacity: 1 },
           },
         },
       },
-      color: { scale: colorScale },
-      // Omitted sides are measured by the solver; only the fixed chrome is
-      // locked, so long y labels cannot clip.
-      margin: { top: MARGINS.top, bottom: MARGINS.bottom, right: rightMargin },
-      focus: "group-x",
-      focusRing: false,
+      color: {
+        domain: colorKeys,
+        range: colorKeys.map(
+          (key, i) =>
+            colorMapping?.[key] ?? paletteColors[i % paletteColors.length],
+        ),
+      },
+      margin: { top: marginTop, right: marginRight, bottom: MARGIN_BOTTOM },
+      focus: interactive ? "group-x" : false,
       keyboard: interactive,
-      pointer: interactive,
-      maxFocusDistance: interactive ? Number.POSITIVE_INFINITY : 0,
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+      // The focus dots above replace the built-in ring.
+      focusRing: false,
+      svgAnimation: {
+        duration: 300,
+        easing: "ease-in-out",
+        respectReducedMotion: true,
+      },
       tooltip: interactive
         ? {
             use: tooltip,
-            className: CHART_TOOLTIP_CLASS,
             portal,
-            placement: ["right", "left"],
-            offset: 12,
+            // Keeps the card arrow and shadow from being clipped.
+            className: CHART_TOOLTIP_CLASS,
+            anchor: (points, { pointer }) => {
+              const first = points[0];
+              if (!first) return null;
+              const followMouse =
+                pointer && groupPoints(points, mergeEqualRows).length > 1;
+              return { x: first.x, y: followMouse ? pointer.y : first.y };
+            },
             sticky: false,
+            placement: "right",
+            offset: 0,
             sort: "visual",
-            // The hand-built chart anchored x to the datum and y to the
-            // pointer only when more than one series was under the cursor.
-            anchor: (points, context) => {
-              const primary = points[0];
-              if (!primary) return null;
-              const x = context.scales.x.map(primary.xValue);
-              const y =
-                points.length > 1 && context.pointer
-                  ? context.pointer.y
-                  : context.scales.y.map(primary.yValue);
-              return { x, y };
-            },
-            content: (points: readonly Point[]): ChartTooltipContent => {
-              const sorted = [...points].sort(
-                (a, b) => Number(b.yValue) - Number(a.yValue),
-              );
-              const primary = sorted[0];
-              const primaryDatum = primary?.datum as LineChartRow | undefined;
-              const title = primaryDatum
-                ? formatFullDate(parseDate(primaryDatum.x))
-                : String(primary?.xValue ?? "");
-              const rows: TooltipRow[] = sorted.map((point) => {
-                const datum = point.datum as LineChartRow;
-                return {
-                  label: formatSeries(datum.series),
-                  value: `${formatValue(Number(point.yValue))}${
-                    yAxisLabel ? ` ${yAxisLabel}` : ""
-                  }`,
-                  color: point.color,
-                  symbol: multipleTooltip ? "line" : "square",
-                };
-              });
-              return { title, rows };
-            },
+            content: (points: readonly Point[]): SidedTooltipContent => ({
+              ...tooltipContent(points),
+              // D3 opened the tooltip to the left in the right half of the plot.
+              side:
+                points[0] && getDomainFraction(+points[0].xValue, xDomain) < 0.5
+                  ? "right"
+                  : "left",
+            }),
           }
         : false,
       theme: {
         foreground: theme.domainColor,
         muted: theme.labelColor,
-        grid: theme.gridColor,
+        // TanStack draws the grid at low opacity, so it needs a dark color.
+        grid: theme.domainColor,
       },
     });
   }, [
-    prepared,
-    highlight,
-    colorScale,
-    xAxisLabel,
-    yAxisLabel,
-    formatX,
-    formatY,
-    formatValue,
-    formatFullDate,
-    formatSeries,
-    multipleTooltip,
+    rows,
+    medianSeries,
+    palette,
+    colorDomain,
+    colorMapping,
+    highlightX,
+    showHighlight,
     showRuler,
     interactive,
     theme,
-    rightMargin,
+    marginTop,
+    marginRight,
+    unit,
+    maxXTicks,
+    yTickCount,
+    mergeEqualRows,
+    formatAxis,
+    formatValue,
+    formatYear,
+    tooltipContent,
   ]);
 
   return (
@@ -781,34 +572,34 @@ export const TanStackLineChart = ({
         fontFamily: theme.fontFamily,
       }}
     >
+      {yAxisLabel && (
+        <div
+          style={{
+            fontSize: theme.labelFontSize,
+            lineHeight: `${UNIT_LINE_HEIGHT}px`,
+            color: theme.axisLabelColor,
+            // Padding, not margin: a margin would merge with the legend's.
+            paddingTop: UNIT_PADDING_TOP,
+            marginBottom: UNIT_GAP,
+          }}
+        >
+          {yAxisLabel}
+        </div>
+      )}
       {width > 1 && (
         <Chart
           definition={definition}
           width={width}
           height={height}
-          idPrefix={idPrefix}
-          renderSvg={renderChartSvgTagged}
           ariaLabel={ariaLabel}
           ariaDescription={ariaDescription}
-          renderTooltipBody={({ content }) => {
-            const contentRows = (
-              typeof content === "string" ? [] : content.rows
-            ) as TooltipRow[];
-            const single =
-              !prepared.hasMultipleSeries && contentRows.length === 1;
-            return (
-              <ChartTooltipCard
-                title={typeof content === "string" ? undefined : content.title}
-                titleColor={single ? contentRows[0]?.color : undefined}
-                placementFromParent
-                rows={
-                  single
-                    ? contentRows.map((row) => ({ ...row, color: undefined }))
-                    : contentRows
-                }
-              />
-            );
-          }}
+          // Dragging a finger moves the hover line; vertical page scroll
+          // still works.
+          style={{ touchAction: "pan-y" }}
+          renderTooltipBody={renderChartTooltipBody({
+            y: "middle",
+            maxWidth: width,
+          })}
         />
       )}
     </div>

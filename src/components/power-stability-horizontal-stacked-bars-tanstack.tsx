@@ -187,7 +187,7 @@ export const PowerStabilityHorizontalStackedBars = (
       <TanStackStackedBarsChart
         rows={rows}
         xAxisLabel={xAxisUnit}
-        xDomain={xDomain as [number, number]}
+        xDomain={xDomain}
         xFormat={formatDisplay}
         xTickFormat={formatAxis}
         colorDomain={["planned", "unplanned"]}
@@ -208,8 +208,15 @@ export const PowerStabilityHorizontalStackedBars = (
         highlightCategory={operatorLabel}
         compact={compact}
         idPrefix={`power-stability-stacked-${id}`}
-        ariaLabel={`Planned and unplanned outage duration for ${operatorLabel}`}
-        ariaDescription="Each row is an operator. The stacked lengths show planned and unplanned duration; the line marks the peer-group median total."
+        ariaLabel={t({
+          id: "stacked-bars-chart.aria-label",
+          message: `Planned and unplanned outage duration for ${operatorLabel}`,
+        })}
+        ariaDescription={t({
+          id: "stacked-bars-chart.aria-description",
+          message:
+            "Each row is an operator. The stacked lengths show planned and unplanned duration; the line marks the peer-group median total.",
+        })}
       />
     </Box>
   );

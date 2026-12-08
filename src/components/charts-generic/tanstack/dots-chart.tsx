@@ -1,31 +1,39 @@
 import { Box, Typography } from "@mui/material";
 import {
   type ChartPoint,
-  type ChartTooltipContent,
   defineChart,
   dot,
+  link,
   ruleY,
   text,
+  whenFocused,
 } from "@tanstack/charts";
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react/tooltip";
 import { scaleBand } from "@tanstack/charts/scales/band";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
-import { max, min, scaleLinear as scaleLinearD3 } from "d3";
 import { useMemo } from "react";
 
+import {
+  TOOLTIP_OFFSET,
+  TRIANGLE_SIZE,
+} from "src/components/charts-generic/interaction/tooltip";
 import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
 import { getPalette, useFormatAxisNumber } from "src/domain/helpers";
-import { estimateTextWidth } from "src/lib/estimate-text-width";
 import { chartPalette, palette as themePalette } from "src/themes/palette";
 import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 
 import {
-  ChartTooltipCard,
   fullWidthRuleY,
-  renderChartSvgTagged,
-  tagMark,
+  getCategoryLabelWidth,
+  getTickAnchor,
+  getDomainFraction,
+  getTickCount,
+  getTooltipSide,
+  renderChartTooltipBody,
+  type SidedTooltipContent,
   TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -55,11 +63,7 @@ type TanStackDotsChartProps = {
   colorDomain: string[];
   colorMapping?: Record<string, string>;
   palette?: string;
-  minHeight?: number;
-  /** Plot height per category row in compact mode. */
-  rowHeight?: number;
   compact?: boolean;
-  /** Height / width ratio used by the non-compact plot, as in the D3 chart. */
   aspectRatio?: number;
   /** Selected "all operators" state paints every dot with the muted colour. */
   allOperatorsSelected?: boolean;
@@ -73,33 +77,18 @@ const key = (row: DotsChartRow) => row.id;
 
 const DOT_RADIUS = 8;
 const COMPACT_ROW_HEIGHT = 80;
-const COMPACT_ROW_LABEL_HEIGHT = 22;
+const COMPACT_UNIT_HEIGHT = 17;
+const COMPACT_ROW_LABEL_HEIGHT = 18;
 const MEDIAN_DIAMOND_SIZE = 8;
+// Distance from the dot center to the tooltip, as in D3.
+const TOOLTIP_GAP = TRIANGLE_SIZE + TOOLTIP_OFFSET;
+const COMPACT_TOOLTIP_GAP = 23;
 
 const formatTooltipValue = (
   value: number,
   formatX: (value: number) => string,
   unit?: string,
 ) => (unit ? `${formatX(value)} ${unit}` : formatX(value));
-
-const getTickAnchor = (
-  index: number,
-  count: number,
-): "start" | "middle" | "end" =>
-  index === 0 ? "start" : index === count - 1 ? "end" : "middle";
-
-/** Mirrors the D3 axis' tick count heuristic. */
-const getTickCount = (
-  plotWidth: number,
-  domain: [number, number],
-  format: (value: number) => string,
-) => {
-  const maxLabelWidth = estimateTextWidth(format(domain[1]));
-  return Math.max(
-    2,
-    Math.min(10, Math.floor(plotWidth / (maxLabelWidth + 40))),
-  );
-};
 
 const createDotsDefinition = ({
   rows,
@@ -139,12 +128,15 @@ const createDotsDefinition = ({
     .domain(yValues)
     .paddingInner(compact ? 0 : 0.3)
     .paddingOuter(compact ? 0 : 0.2);
-  const xScale = scaleLinearD3().domain(xDomain).nice();
+  const xScale = scaleLinear().domain(xDomain).nice();
   const paletteColors = getPalette(palette);
   const colors = colorDomain.map(
     (value, index) =>
       colorMapping?.[value] ??
       paletteColors[index % Math.max(1, paletteColors.length)],
+  );
+  const colorBySeries = new Map(
+    colorDomain.map((value, index) => [value, colors[index]]),
   );
 
   const mutedDotColor = themePalette.monochrome[200];
@@ -153,6 +145,11 @@ const createDotsDefinition = ({
     : chartPalette.categorical[0];
   const baseRows = rows.filter((row) => !row.highlighted);
   const highlightedRows = rows.filter((row) => row.highlighted);
+  const highlightedXByRow = new Map(
+    highlightedRows.map((row) => [row.y, row.x]),
+  );
+  // Same row objects as the dots, so `match: "key"` finds the hovered one.
+  const connectorRows = baseRows.filter((row) => highlightedXByRow.has(row.y));
 
   const medianRows =
     medianValue != null && Number.isFinite(medianValue)
@@ -184,125 +181,114 @@ const createDotsDefinition = ({
   const tickValues = xScale.ticks(tickCount);
 
   return defineChart({
-    // Match the legacy margins: 80px top for the top axis/label, 60px right,
-    // 60px bottom. The chart height supplies the remaining aspect-ratio plot.
+    // D3 margins: 80px top, 60px right and bottom.
     margin: compact
       ? { top: 0, right: 60, bottom: 20, left: 0 }
       : { top: 80, right: 60, bottom: 60 },
     marks: [
-      // In compact mode each category is its own row, so the old chart drew a
-      // single baseline through the middle of the row instead of category grids.
+      // Compact rows: one baseline through the middle instead of a grid.
       ...(compact
         ? [
             decorative(
-              tagMark(
-                ruleY([{ y: yValues[0] ?? "" }], {
-                  id: "row-line",
-                  y: "y",
-                  stroke: theme.gridColor,
-                  strokeOpacity: 1,
-                  strokeWidth: 1,
-                }),
-              ),
+              ruleY([{ y: yValues[0] ?? "" }], {
+                id: "row-line",
+                y: "y",
+                stroke: theme.gridColor,
+                strokeOpacity: 1,
+                strokeWidth: 1,
+              }),
             ),
           ]
         : [
-            // The hand-built category axis drew its grid from the left edge of
-            // the chart container to the right edge, through the category
-            // labels, not just across the plot.
+            // Like D3, the grid runs through the category labels too.
             decorative(
-              tagMark(
-                fullWidthRuleY(
-                  yValues.map((y) => ({ id: `grid-${y}`, y })),
-                  {
-                    id: "category-grid",
-                    stroke: theme.gridColor,
-                    strokeOpacity: 1,
-                    strokeWidth: 1,
-                  },
-                ),
+              fullWidthRuleY(
+                yValues.map((y) => ({ id: `grid-${y}`, y })),
+                {
+                  id: "category-grid",
+                  stroke: theme.gridColor,
+                  strokeOpacity: 1,
+                  strokeWidth: 1,
+                },
               ),
             ),
           ]),
-      tagMark(
-        dot(baseRows, {
-          id: "dots",
-          x: "x",
-          y: "y",
-          z: "series",
-          color: "series",
+      whenFocused(
+        link(connectorRows, {
+          id: "connector",
           key,
-          r: DOT_RADIUS,
-          fill: allOperatorsSelected ? mutedDotColor : undefined,
-          fillOpacity: 0.75,
-          states: [
-            {
-              when: { focus: "primary" },
-              style: { fillOpacity: 1 },
-            },
-          ],
+          x1: "x",
+          x2: (row) => highlightedXByRow.get(row.y) ?? row.x,
+          y1: "y",
+          y2: "y",
+          stroke: themePalette.monochrome[800],
+          strokeWidth: 1,
         }),
+        { match: "key" },
       ),
-      // The current operator is always opaque and uses the accent colour.
-      // Splitting the mark is needed because inline mark states only resolve
-      // while there is active focus; the highlight must be persistent.
-      tagMark(
-        dot(highlightedRows, {
-          id: "dots-highlighted",
-          x: "x",
-          y: "y",
-          z: "series",
-          color: "series",
-          key,
-          r: DOT_RADIUS,
-          fill: highlightedDotColor,
-          fillOpacity: 1,
-          states: [
-            {
-              when: { focus: "primary" },
-              style: { fillOpacity: 1 },
-            },
-          ],
-        }),
-      ),
+      // The current operator has its own mark and color. Like D3, the other
+      // dots paint over it.
+      dot(highlightedRows, {
+        id: "dots-highlighted",
+        x: "x",
+        y: "y",
+        z: "series",
+        color: "series",
+        key,
+        r: DOT_RADIUS,
+        fill: highlightedDotColor,
+        fillOpacity: 1,
+      }),
+      dot(baseRows, {
+        id: "dots",
+        x: "x",
+        y: "y",
+        z: "series",
+        color: "series",
+        key,
+        r: DOT_RADIUS,
+        fill: allOperatorsSelected ? mutedDotColor : undefined,
+        fillOpacity: 0.75,
+        states: [
+          {
+            when: { focus: "primary" },
+            style: { fillOpacity: 1 },
+          },
+        ],
+      }),
       // Diamonds paint over the dots, as in the D3 stack order.
       ...(medianRows.length > 0
         ? [
             decorative(
-              tagMark(
-                diamond(medianRows, {
-                  x: (row) => row.value,
-                  y: (row) => row.y,
-                  key: (row) => row.id,
-                  size: MEDIAN_DIAMOND_SIZE,
-                  fill: themePalette.monochrome[800],
-                  stroke: themePalette.background.paper,
-                  strokeWidth: 1,
-                }),
-              ),
+              diamond(medianRows, {
+                x: (row) => row.value,
+                y: (row) => row.y,
+                key: (row) => row.id,
+                size: MEDIAN_DIAMOND_SIZE,
+                fill: themePalette.monochrome[800],
+                stroke: themePalette.background.paper,
+                strokeWidth: 1,
+              }),
             ),
           ]
         : []),
       ...(xLabelRows.length > 0
         ? [
             decorative(
-              tagMark(
-                text(xLabelRows, {
-                  id: "x-axis-label",
-                  key: "id",
-                  x: "x",
-                  y: "y",
-                  text: "text",
-                  anchor: "end",
-                  // The D3 label sat at the far right edge of the chart and
-                  // 24px above the plot, inside the 80px top margin.
-                  dx: 60,
-                  dy: -(24 + firstBandCenterOffset),
-                  fontSize: theme.labelFontSize,
-                  fontWeight: 400,
-                  fill: theme.annotationColor,
-                }),
-              ),
+              text(xLabelRows, {
+                id: "x-axis-label",
+                key: "id",
+                x: "x",
+                y: "y",
+                text: "text",
+                anchor: "end",
+                // Like D3: right edge, 24px above the plot.
+                dx: 60,
+                dy: -(24 + firstBandCenterOffset),
+                fontSize: theme.labelFontSize,
+                fontWeight: 400,
+                fill: theme.annotationColor,
+              }),
             ),
           ]
         : []),
@@ -310,7 +296,6 @@ const createDotsDefinition = ({
     scales: {
       x: {
         scale: xScale,
-        nice: true,
         side: compact ? "bottom" : "top",
         grid: compact ? false : gridStyle,
         axis: {
@@ -352,7 +337,8 @@ const createDotsDefinition = ({
               },
               tickLabels: {
                 fontSize: theme.labelFontSize,
-                opacity: 1,
+                // D3's grey row labels; TanStack has one tick label color.
+                opacity: 0.74,
                 dy: -10,
               },
             },
@@ -375,8 +361,14 @@ const createDotsDefinition = ({
       use: tooltip,
       className: CHART_TOOLTIP_CLASS,
       portal,
-      placement: "top",
-      content: (points: readonly Point[], context): ChartTooltipContent => {
+      placement: "right",
+      anchor: (_points, { focus }) =>
+        focus.primary && {
+          x: focus.primary.x,
+          y: focus.primary.y - (compact ? COMPACT_TOOLTIP_GAP : TOOLTIP_GAP),
+        },
+      offset: 0,
+      content: (points: readonly Point[], context): SidedTooltipContent => {
         const primary =
           (context.primaryPoint as Point | undefined) ?? points[0];
         const primaryDatum = primary?.datum as DotsChartRow | undefined;
@@ -384,33 +376,28 @@ const createDotsDefinition = ({
           (point) => (point.datum as DotsChartRow).highlighted,
         );
 
-        const tooltipRows: TooltipRow[] = [];
-        const seen = new Set<string>();
-        const addRow = (
-          point: Point | undefined,
-          color: string | undefined,
-        ) => {
-          if (!point) return;
+        const toRow = (point: Point, color: string | undefined) => {
           const datum = point.datum as DotsChartRow;
-          const rowKey = String(point.key ?? datum.id);
-          if (seen.has(rowKey)) return;
-          seen.add(rowKey);
-          tooltipRows.push({
+          return {
             label: datum.seriesLabel ?? datum.series,
             value: formatTooltipValue(point.xValue, xFormat, xAxisLabel),
             color,
-            symbol: "circle",
-          });
+            symbol: "circle" as const,
+          };
         };
-
+        const tooltipRows: TooltipRow[] = [];
         if (highlightedPoint) {
-          addRow(highlightedPoint, chartPalette.categorical[0]);
+          tooltipRows.push(
+            toRow(highlightedPoint, chartPalette.categorical[0]),
+          );
         }
-        if (
-          primary &&
-          (!highlightedPoint || primary.key !== highlightedPoint.key)
-        ) {
-          addRow(primary, primary.color);
+        if (primary && primary.key !== highlightedPoint?.key) {
+          tooltipRows.push(
+            toRow(
+              primary,
+              colorBySeries.get(primaryDatum?.series ?? "") ?? primary.color,
+            ),
+          );
         }
 
         return {
@@ -418,6 +405,9 @@ const createDotsDefinition = ({
             primaryDatum?.tooltipLabel ??
             String(primary?.yValue ?? rows[0]?.y ?? ""),
           rows: tooltipRows,
+          side: primary
+            ? getTooltipSide(getDomainFraction(primary.xValue, xScale.domain()))
+            : undefined,
         };
       },
     },
@@ -436,7 +426,6 @@ const CompactDotsRow = ({
   xAxisLabel,
   xFormat,
   xTickFormat,
-  rowHeight,
   colorDomain,
   colorMapping,
   palette,
@@ -452,7 +441,6 @@ const CompactDotsRow = ({
   xAxisLabel?: string;
   xFormat: (value: number) => string;
   xTickFormat: (value: number) => string;
-  rowHeight: number;
   colorDomain: string[];
   colorMapping?: Record<string, string>;
   palette: string;
@@ -505,21 +493,11 @@ const CompactDotsRow = ({
         <Chart
           definition={definition}
           width={width}
-          height={rowHeight}
+          height={COMPACT_ROW_HEIGHT}
           idPrefix={idPrefix ? `${idPrefix}-${y}` : undefined}
-          renderSvg={renderChartSvgTagged}
           ariaLabel={`${ariaLabel} – ${y}`}
           ariaDescription={ariaDescription}
-          renderTooltipBody={({ content }) => (
-            <ChartTooltipCard
-              title={typeof content === "string" ? undefined : content.title}
-              rows={
-                (typeof content === "string"
-                  ? []
-                  : content.rows) as TooltipRow[]
-              }
-            />
-          )}
+          renderTooltipBody={renderChartTooltipBody({ maxWidth: width })}
         />
       )}
     </div>
@@ -538,8 +516,6 @@ export const TanStackDotsChart = ({
   colorDomain,
   colorMapping,
   palette = "elcom2",
-  minHeight = 160,
-  rowHeight = COMPACT_ROW_HEIGHT,
   compact = false,
   aspectRatio = 0.15,
   allOperatorsSelected = false,
@@ -558,8 +534,8 @@ export const TanStackDotsChart = ({
     if (medianValue != null && Number.isFinite(medianValue)) {
       xs.push(medianValue);
     }
-    let xMin = xs.length > 0 ? (min(xs) ?? 0) : 0;
-    let xMax = xs.length > 0 ? (max(xs) ?? 1) : 1;
+    let xMin = xs.length > 0 ? Math.min(...xs) : 0;
+    let xMax = xs.length > 0 ? Math.max(...xs) : 1;
     if (xMin === xMax) {
       xMin -= 1;
       xMax += 1;
@@ -570,17 +546,10 @@ export const TanStackDotsChart = ({
     };
   }, [rows, medianValue]);
 
-  // Mirror the D3 layout: the plot height is a fraction of the width left
-  // after the category labels and right margin, and the chart adds 80 + 60px.
-  const leftMargin =
-    prepared.yValues.length > 0
-      ? Math.max(
-          ...prepared.yValues.map((value) => estimateTextWidth(value, 12)),
-        ) + 10
-      : 0;
+  const leftMargin = getCategoryLabelWidth(prepared.yValues);
   const plotWidth = Math.max(1, width - leftMargin - 60);
   const tickCount = getTickCount(plotWidth, prepared.xDomain, tickFormat);
-  const height = Math.max(minHeight, plotWidth * aspectRatio + 140);
+  const height = Math.max(160, plotWidth * aspectRatio + 140);
   const plotHeight = Math.max(1, height - 140);
 
   const definition = useMemo(
@@ -622,40 +591,35 @@ export const TanStackDotsChart = ({
 
   if (compact) {
     return (
-      <Box mt={2}>
+      <Box mt={0.5}>
         {prepared.yValues.map((y) => (
           <Box key={y} position="relative">
-            <Box
-              display="flex"
-              alignItems="baseline"
-              justifyContent="space-between"
-              height={COMPACT_ROW_LABEL_HEIGHT}
-            >
+            {/* As in D3: the unit on its own line, then the row label. */}
+            {xAxisLabel && (
               <Typography
                 variant="caption"
-                fontWeight="bold"
-                pl={1}
                 display="block"
-                sx={{ lineHeight: 1.5 }}
+                textAlign="right"
+                data-chart-mark="x-axis-label"
+                sx={{
+                  color: theme.annotationColor,
+                  fontSize: theme.labelFontSize,
+                  height: COMPACT_UNIT_HEIGHT,
+                  lineHeight: `${COMPACT_UNIT_HEIGHT}px`,
+                }}
               >
-                {y}
+                {xAxisLabel}
               </Typography>
-              {xAxisLabel && (
-                <Typography
-                  variant="caption"
-                  display="block"
-                  data-chart-mark="x-axis-label"
-                  className="ts-chart__mark ts-chart__mark--x-axis-label"
-                  sx={{
-                    color: theme.annotationColor,
-                    fontSize: theme.labelFontSize,
-                    lineHeight: 1.5,
-                  }}
-                >
-                  {xAxisLabel}
-                </Typography>
-              )}
-            </Box>
+            )}
+            <Typography
+              variant="caption"
+              fontWeight="bold"
+              pl={1}
+              display="block"
+              sx={{ lineHeight: `${COMPACT_ROW_LABEL_HEIGHT}px` }}
+            >
+              {y}
+            </Typography>
             <CompactDotsRow
               y={y}
               rows={rows.filter((row) => row.y === y)}
@@ -663,7 +627,6 @@ export const TanStackDotsChart = ({
               xAxisLabel={xAxisLabel}
               xFormat={formatX}
               xTickFormat={tickFormat}
-              rowHeight={rowHeight}
               colorDomain={colorDomain}
               colorMapping={colorMapping}
               palette={palette}
@@ -685,8 +648,6 @@ export const TanStackDotsChart = ({
       style={{
         width: "100%",
         fontFamily: theme.fontFamily,
-        // Keep the legacy layout generous at the top for the top x-axis label.
-        paddingTop: 0,
       }}
     >
       {width > 1 && (
@@ -695,19 +656,9 @@ export const TanStackDotsChart = ({
           width={width}
           height={height}
           idPrefix={idPrefix}
-          renderSvg={renderChartSvgTagged}
           ariaLabel={ariaLabel}
           ariaDescription={ariaDescription}
-          renderTooltipBody={({ content }) => (
-            <ChartTooltipCard
-              title={typeof content === "string" ? undefined : content.title}
-              rows={
-                (typeof content === "string"
-                  ? []
-                  : content.rows) as TooltipRow[]
-              }
-            />
-          )}
+          renderTooltipBody={renderChartTooltipBody({ maxWidth: width })}
         />
       )}
     </div>

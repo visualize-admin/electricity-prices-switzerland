@@ -7,15 +7,27 @@ import {
   link,
   rect,
   text,
+  whenFocused,
 } from "@tanstack/charts";
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react/tooltip";
+import { scaleBand } from "@tanstack/charts/scales/band";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
-import { ascending, interpolateLab, max, scaleBand, scaleLinear } from "d3";
+import {
+  ascending,
+  interpolateLab,
+  max,
+  scaleLinear as scaleLinearD3,
+} from "d3";
 import { useMemo } from "react";
 
 import { LEFT_MARGIN_OFFSET } from "src/components/charts-generic/constants";
+import {
+  TOOLTIP_OFFSET,
+  TRIANGLE_SIZE,
+} from "src/components/charts-generic/interaction/tooltip";
 import type { SortingOrder, SortingType } from "src/domain/config-types";
 import { getAnnotationSpaces, useFormatAxisNumber } from "src/domain/helpers";
 import { estimateTextWidth, wrapText } from "src/lib/estimate-text-width";
@@ -25,6 +37,10 @@ import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 import {
   annotationTriangleMark,
   ChartTooltipCard,
+  getTickAnchor,
+  getTickCount,
+  type TextLine,
+  textLines,
   type TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -37,8 +53,6 @@ export type RangeChartRow = {
   median?: number;
   minLabel?: string;
   maxLabel?: string;
-  color?: string;
-  seriesLabel?: string;
 };
 
 type RangeChartAnnotation = {
@@ -46,7 +60,6 @@ type RangeChartAnnotation = {
   y: string;
   x: number;
   label: string;
-  color?: string;
 };
 
 type TanStackRangeChartProps = {
@@ -55,28 +68,23 @@ type TanStackRangeChartProps = {
   ariaLabel: string;
   ariaDescription?: string;
   xAxisLabel?: string;
-  yAxisLabel?: string;
   xFormat?: (value: number) => string;
   xTickFormat?: (value: number) => string;
-  colorDomain?: string[];
-  colorMapping?: Record<string, string>;
-  palette?: string;
   medianValue?: number;
   medianLabel?: string;
   entity?: "canton" | "municipality" | "operator";
   sortingType?: SortingType;
   sortingOrder?: SortingOrder;
-  minHeight?: number;
-  rowHeight?: number;
   idPrefix?: string;
 };
 
-/** The two dots of the hand-built range plot, plus their row geometry. */
 const DOT_RADIUS = 8;
 const OUTER_PADDING = 0.2;
 const ROW_HEIGHT = DOT_RADIUS * 2 * (1 + OUTER_PADDING);
 const ANNOTATION_FONT_SIZE = 12;
 const ANNOTATION_LINE_HEIGHT = 18;
+// From the middle of the line to the text baseline.
+const ANNOTATION_BASELINE_SHIFT = 10;
 const TRACK_SEGMENTS = 12;
 
 type Point = ChartPoint<unknown, number, number>;
@@ -122,9 +130,7 @@ export const TanStackRangeChart = ({
     const right = 20;
     const chartWidth = Math.max(0, width - left - right);
     const chartHeight = yValues.length * ROW_HEIGHT;
-    const yBand = scaleBand<string>()
-      .domain(yValues)
-      .range([0, chartHeight])
+    const yBand = scaleBand<string>(yValues, [0, chartHeight])
       .paddingInner(0)
       .paddingOuter(OUTER_PADDING);
     const rowTops = new Map<string, number>();
@@ -133,8 +139,7 @@ export const TanStackRangeChart = ({
     }
 
     const xMax = Math.max(1, max(orderedRows, (row) => row.max) ?? 1);
-    const xScale = scaleLinear().domain([0, xMax]).nice();
-    xScale.range([0, chartWidth]);
+    const xScale = scaleLinear([0, xMax], [0, chartWidth]).nice();
 
     const colorDomain =
       medianValue != null
@@ -146,7 +151,7 @@ export const TanStackRangeChart = ({
             xMax,
           ]
         : xScale.ticks(5);
-    const colorScale = scaleLinear<string>()
+    const colorScale = scaleLinearD3<string>()
       .domain(colorDomain)
       .range(chartPalette.diverging.GreenToOrange)
       .interpolate(interpolateLab);
@@ -165,14 +170,6 @@ export const TanStackRangeChart = ({
       annotationSpaces[annotationSpaces.length - 1].height || 0;
     const top = annotationSpace + 40;
     const bottom = 50;
-
-    const rowLabels = orderedRows.map((row) => ({
-      id: `label-${row.id}`,
-      x: 0,
-      y: (rowTops.get(row.y) ?? 0) + DOT_RADIUS,
-      dx: -15,
-      text: row.y,
-    }));
 
     const trackSegments = orderedRows.flatMap((row) => {
       const rowTop = rowTops.get(row.y) ?? 0;
@@ -224,8 +221,7 @@ export const TanStackRangeChart = ({
           ],
     );
 
-    // Full-row interaction targets, drawn behind the marks. Like the D3
-    // InteractionRows they span the label and right margins too.
+    // Like D3, the hover rows span the margins too.
     const hitX1 = xScale.invert(-left);
     const hitX2 = xScale.invert(chartWidth + right);
     const rowHits = orderedRows.map((row) => ({
@@ -256,25 +252,21 @@ export const TanStackRangeChart = ({
           lineY,
           rowTop,
           lines,
-          nbOfLines: spaces.nbOfLines,
         };
       });
 
     return {
-      annotationSpace,
       chartWidth,
       chartHeight,
       yValues,
       rowTops,
       xScale,
-      xMax,
       colorScale,
       colorDomain,
       left,
       right,
       top,
       bottom,
-      rowLabels,
       trackSegments,
       endpoints,
       medianRules,
@@ -298,62 +290,37 @@ export const TanStackRangeChart = ({
 
     const firstRowTop = prepared.rowTops.get(prepared.yValues[0] ?? "") ?? 0;
     const axisFormat = xTickFormat ?? formatX;
-    const maxTickLabelWidth = estimateTextWidth(
-      axisFormat(prepared.xScale.domain()[1]),
-      theme.labelFontSize,
+    const tickValues = prepared.xScale.ticks(
+      getTickCount(
+        prepared.chartWidth,
+        prepared.xScale.domain() as [number, number],
+        axisFormat,
+      ),
     );
-    const tickCount = Math.max(
-      1,
-      Math.min(prepared.chartWidth / (maxTickLabelWidth + 40), 10),
-    );
-    const tickValues = prepared.xScale.ticks(tickCount);
 
-    const annotationTextLines = prepared.sortedAnnotations.flatMap(
+    const annotationTextLines: TextLine[] = prepared.sortedAnnotations.flatMap(
       (annotation) => {
-        const y = annotation.labelY - prepared.top - 4; // label block sits above the plot
         const prefix = `${formatX(annotation.x)} ${unit}`;
-        const lines = annotation.lines;
-        return lines.flatMap((line, index) => {
-          const lineY = y + index * ANNOTATION_LINE_HEIGHT;
-          if (index === 0 && line.startsWith(prefix)) {
-            const rest = line.slice(prefix.length);
-            return [
-              {
-                id: `${annotation.id}-prefix`,
-                x: 0,
-                dx: -prepared.left + 5,
-                y: lineY,
-                text: prefix,
-                bold: true,
-              },
-              ...(rest
-                ? [
-                    {
-                      id: `${annotation.id}-rest`,
-                      x: 0,
-                      dx:
-                        -prepared.left +
-                        5 +
-                        estimateTextWidth(prefix, ANNOTATION_FONT_SIZE),
-                      y: lineY,
-                      text: rest,
-                      bold: false,
-                    },
-                  ]
-                : []),
-            ];
-          }
-          return [
-            {
-              id: `${annotation.id}-line-${index}`,
-              x: 0,
-              dx: -prepared.left + 5,
-              y: lineY,
-              text: line,
-              bold: false,
-            },
-          ];
-        });
+        return annotation.lines.map((line, index) => ({
+          id: `${annotation.id}-${index}`,
+          x: 5 - prepared.left,
+          y:
+            annotation.labelY -
+            prepared.top -
+            4 +
+            index * ANNOTATION_LINE_HEIGHT +
+            ANNOTATION_BASELINE_SHIFT,
+          fontSize: ANNOTATION_FONT_SIZE,
+          fill: theme.annotationColor,
+          halo: theme.backgroundColor,
+          runs:
+            index === 0 && line.startsWith(prefix)
+              ? [
+                  { text: prefix, fontWeight: 700 },
+                  { text: line.slice(prefix.length) },
+                ]
+              : [{ text: line }],
+        }));
       },
     );
 
@@ -387,58 +354,25 @@ export const TanStackRangeChart = ({
       ],
     );
 
+    // Built from the hit rows, so `match: "key"` finds the hovered row.
+    const rowLabel = (id: string, fill: string) =>
+      text(prepared.rowHits, {
+        id,
+        key: (row) => row.id,
+        x: () => 0,
+        y: (row) => row.y1 + DOT_RADIUS,
+        dx: -15,
+        text: (row) => row.y,
+        anchor: "end",
+        fontSize: theme.labelFontSize,
+        fill,
+      });
     const labelMarks = [
-      decorative(
-        text(
-          prepared.rowLabels.filter(
-            (label) => !("bold" in label && label.bold),
-          ),
-          {
-            id: "range-row-labels",
-            key: (label) => label.id,
-            x: "x",
-            y: "y",
-            dx: (label) => label.dx,
-            text: "text",
-            anchor: "end",
-            fontSize: theme.labelFontSize,
-            fill: theme.labelColor,
-          },
-        ),
-      ),
-      decorative(
-        text(
-          annotationTextLines.filter((line) => !line.bold),
-          {
-            id: "range-annotation-labels",
-            key: (line) => line.id,
-            x: "x",
-            y: "y",
-            dx: (line) => line.dx,
-            text: "text",
-            anchor: "start",
-            fontSize: ANNOTATION_FONT_SIZE,
-            fill: theme.annotationColor,
-          },
-        ),
-      ),
-      decorative(
-        text(
-          annotationTextLines.filter((line) => line.bold),
-          {
-            id: "range-annotation-label-values",
-            key: (line) => line.id,
-            x: "x",
-            y: "y",
-            dx: (line) => line.dx,
-            text: "text",
-            anchor: "start",
-            fontSize: ANNOTATION_FONT_SIZE,
-            fontWeight: 700,
-            fill: theme.annotationColor,
-          },
-        ),
-      ),
+      decorative(rowLabel("range-row-labels", theme.labelColor)),
+      // Like D3, the hovered canton's name turns black.
+      whenFocused(rowLabel("range-row-labels-focused", "black"), {
+        match: "key",
+      }),
     ];
 
     const triangleMark = annotationTriangleMark(
@@ -527,8 +461,6 @@ export const TanStackRangeChart = ({
           ],
         }),
         ...labelMarks,
-        ...annotationLineMarks,
-        triangleMark,
         decorative(
           dot(prepared.endpoints, {
             id: "range-endpoints",
@@ -539,21 +471,23 @@ export const TanStackRangeChart = ({
             r: DOT_RADIUS,
           }),
         ),
+        // Like D3, the annotation lines run over the range dots.
+        ...annotationLineMarks,
+        triangleMark,
         decorative(
           dot(
             prepared.sortedAnnotations.map((annotation) => ({
               id: `annotation-dot-${annotation.id}`,
               x: annotation.x,
               y: annotation.rowTop + DOT_RADIUS,
-              colorValue: annotation.x,
             })),
             {
               id: "range-annotation-dots",
               x: "x",
               y: "y",
-              color: "colorValue",
               key: "id",
               r: 2.5,
+              fill: theme.annotationColor,
             },
           ),
         ),
@@ -609,6 +543,8 @@ export const TanStackRangeChart = ({
                 : []),
             ]
           : []),
+        // Like D3's HTML labels, the annotation text sits above the lines.
+        decorative(textLines("range-annotation-labels", annotationTextLines)),
       ],
       scales: {
         x: {
@@ -631,12 +567,7 @@ export const TanStackRangeChart = ({
             tickLabels: {
               fontSize: theme.labelFontSize,
               opacity: 1,
-              anchor: ({ value }) =>
-                value === tickValues[0]
-                  ? "start"
-                  : value === tickValues[tickValues.length - 1]
-                    ? "end"
-                    : "middle",
+              anchor: ({ index }) => getTickAnchor(index, tickValues.length),
             },
           },
         },
@@ -670,7 +601,8 @@ export const TanStackRangeChart = ({
         className: CHART_TOOLTIP_CLASS,
         portal,
         placement: "right",
-        offset: 0,
+        // Room for the card's arrow, like D3's tooltip.
+        offset: TRIANGLE_SIZE + TOOLTIP_OFFSET,
         anchor: (points, context) => {
           const point = points[0];
           if (!point) return null;

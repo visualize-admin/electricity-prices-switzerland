@@ -47,14 +47,14 @@ vi.stubGlobal(
 afterEach(cleanup);
 
 const rows: LineChartRow[] = [
-  { id: "a-2020", x: "2020", y: 10, series: "Alpha", colorLabel: "Alpha" },
-  { id: "a-2021", x: "2021", y: 12, series: "Alpha", colorLabel: "Alpha" },
-  { id: "a-2023", x: "2023", y: 14, series: "Alpha", colorLabel: "Alpha" },
-  { id: "b-2020", x: "2020", y: 20, series: "Beta", colorLabel: "Beta" },
-  { id: "b-2021", x: "2021", y: 22, series: "Beta", colorLabel: "Beta" },
-  { id: "b-2022", x: "2022", y: 24, series: "Beta", colorLabel: "Beta" },
-  { id: "b-2023", x: "2023", y: 26, series: "Beta", colorLabel: "Beta" },
-  { id: "c-2021", x: "2021", y: 5, series: "Gamma", colorLabel: "Gamma" },
+  { x: "2020", y: 10, series: "Alpha", colorLabel: "Alpha" },
+  { x: "2021", y: 12, series: "Alpha", colorLabel: "Alpha" },
+  { x: "2023", y: 14, series: "Alpha", colorLabel: "Alpha" },
+  { x: "2020", y: 20, series: "Beta", colorLabel: "Beta" },
+  { x: "2021", y: 22, series: "Beta", colorLabel: "Beta" },
+  { x: "2022", y: 24, series: "Beta", colorLabel: "Beta" },
+  { x: "2023", y: 26, series: "Beta", colorLabel: "Beta" },
+  { x: "2021", y: 5, series: "Gamma", colorLabel: "Gamma" },
 ];
 
 const renderChart = (
@@ -102,31 +102,30 @@ describe("TanStackLineChart", () => {
     expect(beta[0].getAttribute("d")?.match(/M/g)).toHaveLength(1);
   });
 
-  it("tags marks with stable classes for design review", () => {
+  it("names its marks so they can be found in the SVG", () => {
     const { container } = renderChart();
     const svg = container.querySelector("svg.ts-chart")!;
-    expect(svg.querySelector(".ts-chart__mark--lines")).toBeTruthy();
-    expect(svg.querySelector(".ts-chart__mark--single-points")).toBeTruthy();
-    expect(svg.querySelector(".ts-chart__axis-tick--x")).toBeTruthy();
-    expect(svg.querySelector(".ts-chart__grid-line--y")).toBeTruthy();
+    expect(svg.querySelector('[data-ts-key^="lines"]')).toBeTruthy();
+    expect(svg.querySelector('[data-ts-key^="single-points"]')).toBeTruthy();
+    expect(svg.querySelector('[data-ts-key^="x-tick-label"]')).toBeTruthy();
+    expect(svg.querySelector('[data-ts-key^="y-tick-label"]')).toBeTruthy();
   });
 
-  it("draws the y axis title inside the chart at the top left", () => {
+  it("shows the unit above the chart, outside the SVG", () => {
     const { container } = renderChart();
     const svg = container.querySelector("svg.ts-chart")!;
-    const title = svg.querySelector(
-      '.ts-chart__mark--y-axis-label text[data-ts-key$=":fill"]',
+    const unit = [...container.querySelectorAll("div")].find(
+      (node) => node.textContent === "Rp./kWh",
     );
-    expect(title?.textContent).toBe("Rp./kWh");
-    // The legacy HTML overlay placed the title centre 17px below the top.
-    expect(title?.getAttribute("y")).toBe("17");
+    expect(unit).toBeTruthy();
+    expect(svg.textContent).not.toContain("Rp./kWh");
   });
 
   it("only ticks on observation years instead of inventing months", () => {
     const { container } = renderChart();
     const svg = container.querySelector("svg.ts-chart")!;
     const ticks = [
-      ...svg.querySelectorAll(".ts-chart__axis-tick--x"),
+      ...svg.querySelectorAll('text[data-ts-key^="x-tick-label"]'),
     ].map((node) => node.textContent ?? "");
     expect(ticks.length).toBeGreaterThan(0);
     expect(ticks.every((tick) => /^\d{4}$/.test(tick))).toBe(true);
@@ -159,23 +158,18 @@ describe("TanStackLineChart", () => {
   });
 
   it("marks the highlighted year in mini charts", () => {
-    const { container } = renderChart({ mini: true, highlightX: "2023" });
+    const { container } = renderChart({
+      mini: true,
+      highlightX: "2023",
+      showHighlight: true,
+    });
     const svg = container.querySelector("svg.ts-chart")!;
-    const highlight = svg.querySelector('line[stroke-dasharray="2 2"]');
-    expect(highlight).toBeTruthy();
+    expect(svg.querySelector('[stroke-dasharray="2 2"]')).toBeTruthy();
     expect(
       svg.querySelector('circle[data-ts-key^="highlight-dot"]'),
     ).toBeTruthy();
     expect(
       svg.querySelector('text[data-ts-key^="highlight-label"]')?.textContent,
     ).toBe("14.00 Rp./kWh");
-    const highlightLabelLayers = [
-      ...svg.querySelectorAll('text[data-ts-key^="highlight-label"]'),
-    ];
-    expect(
-      highlightLabelLayers.some(
-        (node) => node.getAttribute("stroke")?.toLowerCase() === "#ffffff",
-      ),
-    ).toBe(true);
   });
 });

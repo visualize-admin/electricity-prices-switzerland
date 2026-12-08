@@ -45,6 +45,11 @@ import {
 import { EMPTY_ARRAY } from "src/lib/empty-array";
 import { useLocale } from "src/lib/use-locale";
 
+import {
+  OperatorsWithoutPricesHint,
+  useOperatorsWithoutPrices,
+} from "./operators-without-prices";
+
 const DOWNLOAD_ID: Download = "comparison";
 
 type SortingValue = "median-asc" | "median-desc" | "alpha-asc" | "alpha-desc";
@@ -107,6 +112,11 @@ export const CantonsComparisonRangePlots = ({ id, entity }: SectionProps) => {
     : [id];
 
   const sortedPeriods = [...period].sort();
+
+  const { operatorIds, operatorNames } = useOperatorsWithoutPrices({
+    id,
+    entity,
+  });
 
   const filters = {
     period: period[0],
@@ -238,6 +248,10 @@ export const CantonsComparisonRangePlots = ({ id, entity }: SectionProps) => {
           </Box>
         </>
       )}
+      <OperatorsWithoutPricesHint
+        operatorIds={operatorIds}
+        operatorNames={operatorNames}
+      />
       {sortedPeriods.map((p) => (
         <Fragment key={p}>
           {sortedPeriods.length > 1 && (
@@ -391,7 +405,6 @@ const CantonsComparisonRangePlot = memo(
               ? getRowLabel(maxObservation)
               : cantonLabel,
             median: median(values) ?? rowMin,
-            seriesLabel: "value",
           };
         })
         .filter((row): row is NonNullable<typeof row> => row !== null);
@@ -436,18 +449,14 @@ const CantonsComparisonRangePlot = memo(
               xAxisLabel={unit}
               xFormat={formatDisplay}
               xTickFormat={formatAxis}
-              colorDomain={["value"]}
-              palette="elcom"
               entity={entity}
               sortingType={sortingType}
               sortingOrder={sortingOrder}
               idPrefix={`canton-comparison-${year}`}
-              ariaLabel={
-                entity === "canton"
-                  ? "Canton price comparison"
-                  : "Municipality price comparison by canton"
-              }
-              ariaDescription="Each row is a canton. The range shows the cheapest and most expensive observation; the dashed line marks the Swiss median."
+              ariaLabel={t({
+                id: "detail.card.title.cantons.comparison",
+                message: "Canton comparison",
+              })}
             />
           </WithClassName>
         )}
