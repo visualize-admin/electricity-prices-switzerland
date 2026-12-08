@@ -1,7 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import {
   type ChartPoint,
-  type ChartTooltipContent,
   defineChart,
   dot,
   link,
@@ -17,6 +16,10 @@ import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
 import { useMemo } from "react";
 
+import {
+  TOOLTIP_OFFSET,
+  TRIANGLE_SIZE,
+} from "src/components/charts-generic/interaction/tooltip";
 import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
 import { getPalette, useFormatAxisNumber } from "src/domain/helpers";
 import { chartPalette, palette as themePalette } from "src/themes/palette";
@@ -26,8 +29,11 @@ import {
   fullWidthRuleY,
   getCategoryLabelWidth,
   getTickAnchor,
+  getDomainFraction,
   getTickCount,
+  getTooltipSide,
   renderChartTooltipBody,
+  type SidedTooltipContent,
   TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -57,11 +63,7 @@ type TanStackDotsChartProps = {
   colorDomain: string[];
   colorMapping?: Record<string, string>;
   palette?: string;
-  minHeight?: number;
-  /** Plot height per category row in compact mode. */
-  rowHeight?: number;
   compact?: boolean;
-  /** Height / width ratio used by the non-compact plot, as in the D3 chart. */
   aspectRatio?: number;
   /** Selected "all operators" state paints every dot with the muted colour. */
   allOperatorsSelected?: boolean;
@@ -78,7 +80,9 @@ const COMPACT_ROW_HEIGHT = 80;
 const COMPACT_UNIT_HEIGHT = 17;
 const COMPACT_ROW_LABEL_HEIGHT = 18;
 const MEDIAN_DIAMOND_SIZE = 8;
-const TOOLTIP_GAP = 10;
+// Distance from the dot center to the tooltip, as in D3.
+const TOOLTIP_GAP = TRIANGLE_SIZE + TOOLTIP_OFFSET;
+const COMPACT_TOOLTIP_GAP = 23;
 
 const formatTooltipValue = (
   value: number,
@@ -131,6 +135,9 @@ const createDotsDefinition = ({
       colorMapping?.[value] ??
       paletteColors[index % Math.max(1, paletteColors.length)],
   );
+  const colorBySeries = new Map(
+    colorDomain.map((value, index) => [value, colors[index]]),
+  );
 
   const mutedDotColor = themePalette.monochrome[200];
   const highlightedDotColor = allOperatorsSelected
@@ -142,9 +149,7 @@ const createDotsDefinition = ({
     highlightedRows.map((row) => [row.y, row.x]),
   );
   // Same row objects as the dots, so `match: "key"` finds the hovered one.
-  const connectorRows = allOperatorsSelected
-    ? []
-    : baseRows.filter((row) => highlightedXByRow.has(row.y));
+  const connectorRows = baseRows.filter((row) => highlightedXByRow.has(row.y));
 
   const medianRows =
     medianValue != null && Number.isFinite(medianValue)
@@ -176,14 +181,12 @@ const createDotsDefinition = ({
   const tickValues = xScale.ticks(tickCount);
 
   return defineChart({
-    // Match the legacy margins: 80px top for the top axis/label, 60px right,
-    // 60px bottom. The chart height supplies the remaining aspect-ratio plot.
+    // D3 margins: 80px top, 60px right and bottom.
     margin: compact
       ? { top: 0, right: 60, bottom: 20, left: 0 }
       : { top: 80, right: 60, bottom: 60 },
     marks: [
-      // In compact mode each category is its own row, so the old chart drew a
-      // single baseline through the middle of the row instead of category grids.
+      // Compact rows: one baseline through the middle instead of a grid.
       ...(compact
         ? [
             decorative(
@@ -197,9 +200,7 @@ const createDotsDefinition = ({
             ),
           ]
         : [
-            // The hand-built category axis drew its grid from the left edge of
-            // the chart container to the right edge, through the category
-            // labels, not just across the plot.
+            // Like D3, the grid runs through the category labels too.
             decorative(
               fullWidthRuleY(
                 yValues.map((y) => ({ id: `grid-${y}`, y })),
@@ -225,6 +226,19 @@ const createDotsDefinition = ({
         }),
         { match: "key" },
       ),
+      // The current operator has its own mark and color. Like D3, the other
+      // dots paint over it.
+      dot(highlightedRows, {
+        id: "dots-highlighted",
+        x: "x",
+        y: "y",
+        z: "series",
+        color: "series",
+        key,
+        r: DOT_RADIUS,
+        fill: highlightedDotColor,
+        fillOpacity: 1,
+      }),
       dot(baseRows, {
         id: "dots",
         x: "x",
@@ -241,20 +255,6 @@ const createDotsDefinition = ({
             style: { fillOpacity: 1 },
           },
         ],
-      }),
-      // The current operator is always opaque and uses the accent colour.
-      // Splitting the mark is needed because inline mark states only resolve
-      // while there is active focus; the highlight must be persistent.
-      dot(highlightedRows, {
-        id: "dots-highlighted",
-        x: "x",
-        y: "y",
-        z: "series",
-        color: "series",
-        key,
-        r: DOT_RADIUS,
-        fill: highlightedDotColor,
-        fillOpacity: 1,
       }),
       // Diamonds paint over the dots, as in the D3 stack order.
       ...(medianRows.length > 0
@@ -282,8 +282,7 @@ const createDotsDefinition = ({
                 y: "y",
                 text: "text",
                 anchor: "end",
-                // The D3 label sat at the far right edge of the chart and
-                // 24px above the plot, inside the 80px top margin.
+                // Like D3: right edge, 24px above the plot.
                 dx: 60,
                 dy: -(24 + firstBandCenterOffset),
                 fontSize: theme.labelFontSize,
@@ -338,7 +337,8 @@ const createDotsDefinition = ({
               },
               tickLabels: {
                 fontSize: theme.labelFontSize,
-                opacity: 1,
+                // D3's grey row labels; TanStack has one tick label color.
+                opacity: 0.74,
                 dy: -10,
               },
             },
@@ -361,16 +361,14 @@ const createDotsDefinition = ({
       use: tooltip,
       className: CHART_TOOLTIP_CLASS,
       portal,
-      // Flip to a side near the chart edges, like D3. The anchor sits above
-      // the dot with no extra gap, so a flipped tooltip ends at the dot.
-      placement: ["top", "top-right", "top-left"],
+      placement: "right",
       anchor: (_points, { focus }) =>
         focus.primary && {
           x: focus.primary.x,
-          y: focus.primary.y - TOOLTIP_GAP,
+          y: focus.primary.y - (compact ? COMPACT_TOOLTIP_GAP : TOOLTIP_GAP),
         },
       offset: 0,
-      content: (points: readonly Point[], context): ChartTooltipContent => {
+      content: (points: readonly Point[], context): SidedTooltipContent => {
         const primary =
           (context.primaryPoint as Point | undefined) ?? points[0];
         const primaryDatum = primary?.datum as DotsChartRow | undefined;
@@ -378,33 +376,28 @@ const createDotsDefinition = ({
           (point) => (point.datum as DotsChartRow).highlighted,
         );
 
-        const tooltipRows: TooltipRow[] = [];
-        const seen = new Set<string>();
-        const addRow = (
-          point: Point | undefined,
-          color: string | undefined,
-        ) => {
-          if (!point) return;
+        const toRow = (point: Point, color: string | undefined) => {
           const datum = point.datum as DotsChartRow;
-          const rowKey = String(point.key ?? datum.id);
-          if (seen.has(rowKey)) return;
-          seen.add(rowKey);
-          tooltipRows.push({
+          return {
             label: datum.seriesLabel ?? datum.series,
             value: formatTooltipValue(point.xValue, xFormat, xAxisLabel),
             color,
-            symbol: "circle",
-          });
+            symbol: "circle" as const,
+          };
         };
-
+        const tooltipRows: TooltipRow[] = [];
         if (highlightedPoint) {
-          addRow(highlightedPoint, chartPalette.categorical[0]);
+          tooltipRows.push(
+            toRow(highlightedPoint, chartPalette.categorical[0]),
+          );
         }
-        if (
-          primary &&
-          (!highlightedPoint || primary.key !== highlightedPoint.key)
-        ) {
-          addRow(primary, primary.color);
+        if (primary && primary.key !== highlightedPoint?.key) {
+          tooltipRows.push(
+            toRow(
+              primary,
+              colorBySeries.get(primaryDatum?.series ?? "") ?? primary.color,
+            ),
+          );
         }
 
         return {
@@ -412,6 +405,9 @@ const createDotsDefinition = ({
             primaryDatum?.tooltipLabel ??
             String(primary?.yValue ?? rows[0]?.y ?? ""),
           rows: tooltipRows,
+          side: primary
+            ? getTooltipSide(getDomainFraction(primary.xValue, xScale.domain()))
+            : undefined,
         };
       },
     },
@@ -430,7 +426,6 @@ const CompactDotsRow = ({
   xAxisLabel,
   xFormat,
   xTickFormat,
-  rowHeight,
   colorDomain,
   colorMapping,
   palette,
@@ -446,7 +441,6 @@ const CompactDotsRow = ({
   xAxisLabel?: string;
   xFormat: (value: number) => string;
   xTickFormat: (value: number) => string;
-  rowHeight: number;
   colorDomain: string[];
   colorMapping?: Record<string, string>;
   palette: string;
@@ -499,13 +493,11 @@ const CompactDotsRow = ({
         <Chart
           definition={definition}
           width={width}
-          height={rowHeight}
+          height={COMPACT_ROW_HEIGHT}
           idPrefix={idPrefix ? `${idPrefix}-${y}` : undefined}
           ariaLabel={`${ariaLabel} – ${y}`}
           ariaDescription={ariaDescription}
-          renderTooltipBody={renderChartTooltipBody({
-            placementFromParent: true,
-          })}
+          renderTooltipBody={renderChartTooltipBody({ maxWidth: width })}
         />
       )}
     </div>
@@ -524,8 +516,6 @@ export const TanStackDotsChart = ({
   colorDomain,
   colorMapping,
   palette = "elcom2",
-  minHeight = 160,
-  rowHeight = COMPACT_ROW_HEIGHT,
   compact = false,
   aspectRatio = 0.15,
   allOperatorsSelected = false,
@@ -556,12 +546,10 @@ export const TanStackDotsChart = ({
     };
   }, [rows, medianValue]);
 
-  // Mirror the D3 layout: the plot height is a fraction of the width left
-  // after the category labels and right margin, and the chart adds 80 + 60px.
   const leftMargin = getCategoryLabelWidth(prepared.yValues);
   const plotWidth = Math.max(1, width - leftMargin - 60);
   const tickCount = getTickCount(plotWidth, prepared.xDomain, tickFormat);
-  const height = Math.max(minHeight, plotWidth * aspectRatio + 140);
+  const height = Math.max(160, plotWidth * aspectRatio + 140);
   const plotHeight = Math.max(1, height - 140);
 
   const definition = useMemo(
@@ -639,7 +627,6 @@ export const TanStackDotsChart = ({
               xAxisLabel={xAxisLabel}
               xFormat={formatX}
               xTickFormat={tickFormat}
-              rowHeight={rowHeight}
               colorDomain={colorDomain}
               colorMapping={colorMapping}
               palette={palette}
@@ -671,9 +658,7 @@ export const TanStackDotsChart = ({
           idPrefix={idPrefix}
           ariaLabel={ariaLabel}
           ariaDescription={ariaDescription}
-          renderTooltipBody={renderChartTooltipBody({
-            placementFromParent: true,
-          })}
+          renderTooltipBody={renderChartTooltipBody({ maxWidth: width })}
         />
       )}
     </div>

@@ -2,13 +2,13 @@ import { Box, Typography } from "@mui/material";
 import {
   barX,
   type ChartPoint,
-  type ChartTooltipContent,
   defineChart,
   ruleX,
   ruleY,
   stack,
   text,
 } from "@tanstack/charts";
+import { focusGroupY } from "@tanstack/charts/focus";
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react/tooltip";
 import { scaleBand } from "@tanstack/charts/scales/band";
@@ -17,6 +17,10 @@ import { tooltip } from "@tanstack/charts/tooltip";
 import { portal } from "@tanstack/charts/tooltip/portal";
 import { useMemo } from "react";
 
+import {
+  TOOLTIP_OFFSET,
+  TRIANGLE_SIZE,
+} from "src/components/charts-generic/interaction/tooltip";
 import { LegendSymbol } from "src/components/charts-generic/legends/color";
 import { useChartTheme } from "src/components/charts-generic/use-chart-theme";
 import { getPalette, useFormatAxisNumber } from "src/domain/helpers";
@@ -25,10 +29,13 @@ import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 import {
   fullWidthRuleY,
   getCategoryLabelWidth,
+  getDomainFraction,
   getTickAnchor,
   getTickCount,
+  getTooltipSide,
   medianAnnotation,
   renderChartTooltipBody,
+  type SidedTooltipContent,
   TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -39,7 +46,6 @@ export type StackedBarRow = {
   x: number;
   segment: string;
   seriesLabel?: string;
-  color?: string;
   tooltipLabel?: string;
 };
 
@@ -48,20 +54,15 @@ type TanStackStackedBarsChartProps = {
   ariaLabel: string;
   ariaDescription?: string;
   xAxisLabel?: string;
-  yAxisLabel?: string;
   xFormat?: (value: number) => string;
   xTickFormat?: (value: number) => string;
   xDomain?: [number, number];
   colorDomain: string[];
-  colorMapping?: Record<string, string>;
   palette?: string;
   medianValue?: number;
   medianLabel?: string;
   /** Bold category label, matching the highlighted operator in the D3 chart. */
   highlightCategory?: string;
-  minHeight?: number;
-  /** Row height used in compact mode. */
-  rowHeight?: number;
   compact?: boolean;
   idPrefix?: string;
 };
@@ -78,6 +79,9 @@ const COMPACT_ROW_HEIGHT = 46 + 32;
 const COMPACT_ROW_LABEL_HEIGHT = 18;
 // The D3 rows are inline SVGs, which leave this gap below each row.
 const COMPACT_ROW_GAP = 7;
+// Distance from the bar top to the tooltip, as in D3.
+const TOOLTIP_GAP = TRIANGLE_SIZE + TOOLTIP_OFFSET;
+const COMPACT_TOOLTIP_GAP = 6;
 
 /**
  * Same row pitch as D3, but each band is only as thick as the bar and starts
@@ -98,12 +102,10 @@ const createStackedBarsDefinition = ({
   rows,
   xDomain,
   xAxisLabel,
-  yAxisLabel,
   xFormat,
   xTickFormat,
   tickCount,
   colorDomain,
-  colorMapping,
   palette,
   medianValue,
   medianLabel,
@@ -115,12 +117,10 @@ const createStackedBarsDefinition = ({
   rows: StackedBarRow[];
   xDomain: [number, number];
   xAxisLabel?: string;
-  yAxisLabel?: string;
   xFormat: (value: number) => string;
   xTickFormat: (value: number) => string;
   tickCount: number;
   colorDomain: string[];
-  colorMapping?: Record<string, string>;
   palette: string;
   medianValue?: number;
   medianLabel?: string;
@@ -138,11 +138,13 @@ const createStackedBarsDefinition = ({
   const safeDomain: [number, number] =
     domainMax > domainMin ? [domainMin, domainMax] : [domainMin, domainMin + 1];
   const xScale = scaleLinear().domain(safeDomain).nice();
+  // D3 anchored the tooltip at the mean of the segments.
+  const getAnchorValue = (points: readonly Point[]) =>
+    points.reduce((sum, point) => sum + point.xValue, 0) /
+    Math.max(1, colorDomain.length);
   const paletteColors = getPalette(palette);
   const colors = colorDomain.map(
-    (value, index) =>
-      colorMapping?.[value] ??
-      paletteColors[index % Math.max(1, paletteColors.length)],
+    (value, index) => paletteColors[index % Math.max(1, paletteColors.length)],
   );
 
   const gridStyle = {
@@ -219,8 +221,7 @@ const createStackedBarsDefinition = ({
         inset: 0,
       }),
 
-      // The D3 chart painted the zero baseline and the median annotation over
-      // the bars, not underneath them.
+      // Like D3, the baseline and median paint over the bars.
       ...(!compact
         ? [
             decorative(
@@ -234,17 +235,14 @@ const createStackedBarsDefinition = ({
             ),
           ]
         : []),
-      ...(medianRows.length > 0
+      // With a label, the median annotation below draws the line itself.
+      ...(medianRows.length > 0 && (compact || !medianText)
         ? [
             decorative(
               ruleX(medianRows, {
                 id: "median-rule",
                 x: "value",
-                // The D3 annotation used a solid annotation rule, not a dashed
-                // line. In compact mode the same mark becomes the per-row line.
-                stroke: compact
-                  ? theme.palette.monochrome[800]
-                  : theme.annotationLineColor,
+                stroke: compact ? "black" : theme.annotationLineColor,
                 strokeOpacity: 1,
                 strokeWidth: compact ? 2 : 1,
               }),
@@ -346,31 +344,20 @@ const createStackedBarsDefinition = ({
       y: {
         scale: yScale,
         side: "left",
-        // The D3 stacked chart only drew a rule under the current operator,
-        // not one grid line per category.
         grid: false,
-        axis: compact
-          ? false
-          : {
-              label: yAxisLabel,
-              line: false,
-              ticks: {
-                count: yValues.length,
-                size: 0,
-                line: false,
-                padding: 10,
-              },
-              // Drawn as text marks below: axis labels can't be grey or
-              // left-aligned like in D3.
-              tickLabels: false,
-            },
+        axis: false,
       },
     },
     color: {
       domain: colorDomain,
       range: colors,
     },
-    focus: "group-y",
+    // Like D3, the row labels left of the plot don't react to the pointer.
+    focus: {
+      ...focusGroupY,
+      resolve: (points, context) =>
+        context.x < leftMargin ? [] : focusGroupY.resolve(points, context),
+    },
     keyboard: true,
     focusRing: false,
     maxFocusDistance: Number.POSITIVE_INFINITY,
@@ -383,18 +370,16 @@ const createStackedBarsDefinition = ({
       use: tooltip,
       className: CHART_TOOLTIP_CLASS,
       portal,
-      placement: "top",
-      // Middle of the whole stacked bar, as in D3.
-      anchor: (points, { focus, scales }) => {
-        const total = points.reduce((sum, point) => sum + point.xValue, 0);
-        return {
-          x: (scales.x.map(0) + scales.x.map(total)) / 2,
-          y: focus.primary.y,
-        };
-      },
-      // The point is the middle of the bar; keep the arrow above the bar like D3.
-      offset: BAR_HEIGHT / 2 + 10,
-      content: (points: readonly Point[], context): ChartTooltipContent => {
+      placement: "right",
+      anchor: (points, { focus, scales }) => ({
+        x: scales.x.map(getAnchorValue(points)),
+        y:
+          focus.primary.y -
+          BAR_HEIGHT / 2 -
+          (compact ? COMPACT_TOOLTIP_GAP : TOOLTIP_GAP),
+      }),
+      offset: 0,
+      content: (points: readonly Point[], context): SidedTooltipContent => {
         const primary =
           (context.primaryPoint as Point | undefined) ?? points[0];
         const primaryDatum = primary?.datum as StackedBarRow | undefined;
@@ -425,6 +410,9 @@ const createStackedBarsDefinition = ({
             primaryDatum?.tooltipLabel ??
             String(primary?.yValue ?? rows[0]?.y ?? ""),
           rows: tooltipRows,
+          side: getTooltipSide(
+            getDomainFraction(getAnchorValue(points), xScale.domain()),
+          ),
         };
       },
     },
@@ -442,9 +430,7 @@ const CompactStackedBarRow = ({
   xDomain,
   xFormat,
   xTickFormat,
-  rowHeight,
   colorDomain,
-  colorMapping,
   palette,
   medianValue,
   ariaLabel,
@@ -456,9 +442,7 @@ const CompactStackedBarRow = ({
   xDomain: [number, number];
   xFormat: (value: number) => string;
   xTickFormat: (value: number) => string;
-  rowHeight: number;
   colorDomain: string[];
-  colorMapping?: Record<string, string>;
   palette: string;
   medianValue?: number;
   ariaLabel: string;
@@ -477,7 +461,6 @@ const CompactStackedBarRow = ({
         xTickFormat,
         tickCount,
         colorDomain,
-        colorMapping,
         palette,
         medianValue,
         compact: true,
@@ -491,7 +474,6 @@ const CompactStackedBarRow = ({
       xTickFormat,
       tickCount,
       colorDomain,
-      colorMapping,
       palette,
       medianValue,
       theme,
@@ -504,11 +486,11 @@ const CompactStackedBarRow = ({
         <Chart
           definition={definition}
           width={width}
-          height={rowHeight}
+          height={COMPACT_ROW_HEIGHT}
           idPrefix={idPrefix ? `${idPrefix}-${y}` : undefined}
           ariaLabel={`${ariaLabel} – ${y}`}
           ariaDescription={ariaDescription}
-          renderTooltipBody={renderChartTooltipBody()}
+          renderTooltipBody={renderChartTooltipBody({ maxWidth: width })}
         />
       )}
     </div>
@@ -520,18 +502,14 @@ export const TanStackStackedBarsChart = ({
   ariaLabel,
   ariaDescription,
   xAxisLabel,
-  yAxisLabel,
   xFormat,
   xTickFormat,
   xDomain,
   colorDomain,
-  colorMapping,
   palette = "elcom",
   medianValue,
   medianLabel,
   highlightCategory,
-  minHeight = 0,
-  rowHeight = COMPACT_ROW_HEIGHT,
   compact = false,
   idPrefix,
 }: TanStackStackedBarsChartProps) => {
@@ -568,12 +546,10 @@ export const TanStackStackedBarsChart = ({
         rows,
         xDomain: prepared.domain,
         xAxisLabel,
-        yAxisLabel,
         xFormat: formatX,
         xTickFormat: tickFormat,
         tickCount,
         colorDomain,
-        colorMapping,
         palette,
         medianValue,
         medianLabel,
@@ -586,12 +562,10 @@ export const TanStackStackedBarsChart = ({
       rows,
       prepared,
       xAxisLabel,
-      yAxisLabel,
       formatX,
       tickFormat,
       tickCount,
       colorDomain,
-      colorMapping,
       palette,
       medianValue,
       medianLabel,
@@ -601,10 +575,7 @@ export const TanStackStackedBarsChart = ({
     ],
   );
 
-  const height = Math.max(
-    minHeight,
-    prepared.yValues.length * (BAR_HEIGHT + BAR_PADDING) + 90,
-  );
+  const height = prepared.yValues.length * (BAR_HEIGHT + BAR_PADDING) + 90;
 
   if (compact) {
     return (
@@ -672,9 +643,7 @@ export const TanStackStackedBarsChart = ({
               xDomain={prepared.domain}
               xFormat={formatX}
               xTickFormat={tickFormat}
-              rowHeight={rowHeight}
               colorDomain={colorDomain}
-              colorMapping={colorMapping}
               palette={palette}
               medianValue={medianValue}
               ariaLabel={ariaLabel}
@@ -697,7 +666,7 @@ export const TanStackStackedBarsChart = ({
           idPrefix={idPrefix}
           ariaLabel={ariaLabel}
           ariaDescription={ariaDescription}
-          renderTooltipBody={renderChartTooltipBody()}
+          renderTooltipBody={renderChartTooltipBody({ maxWidth: width })}
         />
       )}
     </div>
