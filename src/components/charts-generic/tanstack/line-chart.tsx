@@ -1,12 +1,13 @@
 import {
   type ChartPoint,
   type ChartTooltipContent,
+  createMark,
   defineChart,
   dot,
   lineY,
   link,
   ruleX,
-  text,
+  type SceneLabel,
   whenFocused,
 } from "@tanstack/charts";
 import { crosshair } from "@tanstack/charts/crosshair";
@@ -18,7 +19,10 @@ import { portal } from "@tanstack/charts/tooltip/portal";
 import { scaleTime } from "d3";
 import { useCallback, useMemo } from "react";
 
-import { pickHighlightDate } from "src/components/charts-generic/interaction/highlight-indicator";
+import {
+  getHighlightLabelY,
+  pickHighlightDate,
+} from "src/components/charts-generic/interaction/highlight-indicator";
 import {
   getPalette,
   parseDate,
@@ -95,7 +99,6 @@ const SINGLE_POINT_RADIUS = 2;
 const FOCUS_POINT_RADIUS = 2.5;
 const HIGHLIGHT_DOT_RADIUS = 5;
 const HIGHLIGHT_LABEL_GAP = 10;
-const HIGHLIGHT_LABEL_LIFT = 9;
 const RULER_LABEL_FONT_SIZE = 14;
 
 const rowKey = (row: Row) => `${row.series}|${row.x}`;
@@ -165,14 +168,79 @@ const getHighlight = (
   const row = date
     ? rows.find((row) => +parseDate(row.x) === +date)
     : undefined;
-  const highlight =
-    date && row?.y != null ? [{ ...row, y: row.y, xValue: date }] : [];
-  const first = xValues[0];
-  const last = xValues[xValues.length - 1];
-  const labelOnRight =
-    !!date && xValues.length > 1 && +date < (+first + +last) / 2;
-  return { highlight, labelOnRight };
+  return date && row?.y != null ? [{ ...row, y: row.y, xValue: date }] : [];
 };
+
+const highlightLabel = (
+  highlight: { xValue: Date; y: number; text: string },
+  rows: Row[],
+  style: { fontSize: number; fill: string; halo: string },
+) =>
+  createMark<never, Date, number>(() => ({
+    id: "highlight-label",
+    channels: {},
+    render: ({ scales, chart }) => {
+      // getHighlightLabelY works in plot coordinates (0 = top left of the plot).
+      const toPlot = (x: Date, y: number) => ({
+        x: scales.x.map(x) - chart.x,
+        y: scales.y.map(y) - chart.y,
+      });
+      const lines = new Map<string, { x: number; y: number }[]>();
+      for (const row of rows) {
+        const line = lines.get(row.series) ?? [];
+        line.push(toPlot(row.xValue, row.y));
+        lines.set(row.series, line);
+      }
+
+      const anchor = toPlot(highlight.xValue, highlight.y);
+      const onRight = anchor.x < chart.width / 2;
+      const width = highlight.text.length * style.fontSize * 0.6;
+      const labelX = onRight
+        ? anchor.x + HIGHLIGHT_LABEL_GAP
+        : anchor.x - HIGHLIGHT_LABEL_GAP;
+      const labelX0 = onRight ? labelX : labelX - width;
+      const labelY = getHighlightLabelY({
+        anchorY: anchor.y,
+        labelX0,
+        labelX1: labelX0 + width,
+        labelHeight: style.fontSize * 1.2,
+        lines: [...lines.values()],
+        chartHeight: chart.height,
+      });
+
+      const label: Omit<SceneLabel, "key" | "style"> = {
+        kind: "label",
+        x: chart.x + labelX,
+        y: chart.y + labelY,
+        text: highlight.text,
+        anchor: onRight ? "start" : "end",
+        baseline: "middle",
+        fontSize: style.fontSize,
+        fontWeight: 700,
+        ariaHidden: true,
+        focusOpacity: ({ focus }) => (focus ? 0 : undefined),
+      };
+      return {
+        nodes: [
+          {
+            ...label,
+            key: "highlight-label:halo",
+            style: {
+              fill: "none",
+              stroke: style.halo,
+              strokeWidth: 3,
+              lineJoin: "round",
+            },
+          },
+          {
+            ...label,
+            key: "highlight-label:text",
+            style: { fill: style.fill },
+          },
+        ],
+      };
+    },
+  }));
 
 export const TanStackLineChart = ({
   rows,
@@ -254,9 +322,9 @@ export const TanStackLineChart = ({
   const definition = useMemo(() => {
     const prepared = prepareRows(rows, medianSeries);
     const yScale = getYScale(prepared.validRows);
-    const { highlight, labelOnRight } = showHighlight
+    const highlight = showHighlight
       ? getHighlight(rows, prepared.xValues, highlightX)
-      : { highlight: [], labelOnRight: false };
+      : [];
 
     const paletteColors = getPalette(palette);
     const colorKeys = [
@@ -315,20 +383,20 @@ export const TanStackLineChart = ({
             strokeWidth: 2,
           }),
         ),
-        decorative(
-          text(highlight, {
-            id: "highlight-label",
-            x: "xValue",
-            y: "y",
-            text: (row) => `${formatValue(row.y)}${unit}`,
-            anchor: labelOnRight ? "start" : "end",
-            dx: labelOnRight ? HIGHLIGHT_LABEL_GAP : -HIGHLIGHT_LABEL_GAP,
-            dy: -HIGHLIGHT_LABEL_LIFT,
-            fontSize: theme.annotationFontSize,
-            fontWeight: 700,
-            // Hidden while hovering.
-            states: [{ when: { focus: "unmatched" }, style: { opacity: 0 } }],
-          }),
+        ...highlight.map((row) =>
+          highlightLabel(
+            {
+              xValue: row.xValue,
+              y: row.y,
+              text: `${formatValue(row.y)}${unit}`,
+            },
+            prepared.validRows,
+            {
+              fontSize: theme.annotationFontSize,
+              fill: theme.domainColor,
+              halo: theme.backgroundColor,
+            },
+          ),
         ),
 
         // Hover line as a normal mark, so the hover dots below paint on top
