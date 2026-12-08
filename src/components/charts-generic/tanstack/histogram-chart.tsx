@@ -34,6 +34,8 @@ import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 import {
   annotationTriangleMark,
   ChartTooltipCard,
+  type TextLine,
+  textLines,
   type TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -49,7 +51,6 @@ type TanStackHistogramChartProps = {
   values: number[];
   ariaLabel: string;
   ariaDescription?: string;
-  binCount?: number;
   medianValue?: number;
   medianLabel?: string;
   xAxisLabel?: string;
@@ -61,7 +62,6 @@ type TanStackHistogramChartProps = {
   annotations?: HistogramAnnotation[];
   aspectRatio?: number;
   minChartHeight?: number;
-  minHeight?: number;
   idPrefix?: string;
 };
 
@@ -78,6 +78,8 @@ type Point = ChartPoint<unknown, number, number>;
 
 const ANNOTATION_FONT_SIZE = 12;
 const ANNOTATION_LINE_HEIGHT = 18;
+// From the middle of the line to the text baseline.
+const ANNOTATION_BASELINE_SHIFT = 10;
 const TICK_MIN_HEIGHT = 50;
 
 const binKey = (bin: BinDatum) => bin.id;
@@ -150,8 +152,6 @@ export const TanStackHistogramChart = ({
     );
     const chartWidth = Math.max(0, width - (left + LEFT_MARGIN_OFFSET) - 40);
     const chartHeight = Math.max(chartWidth * aspectRatio, minChartHeight);
-    // The chart library overwrites the range, but the 1px bar insets below are
-    // computed in data space from the same pixel range.
     xScale.range([0, chartWidth]);
 
     const colorDomain =
@@ -185,19 +185,15 @@ export const TanStackHistogramChart = ({
     const bottom = 100;
 
     const marginLeft = left + LEFT_MARGIN_OFFSET;
-    const pixelInset = (value: number) => xScale.invert(xScale(value) + 1);
-    const pixelInsetEnd = (value: number) => xScale.invert(xScale(value) - 1);
+    // Like D3: a 1px gap on the left of each bar.
     const bars = data.map((datum) => ({
       ...datum,
-      barX1: pixelInset(datum.x1),
-      barX2: pixelInsetEnd(datum.x2),
+      barX1: xScale.invert(xScale(datum.x1) + 1),
+      barX2: datum.x2,
     }));
-    // The D3 interaction layer used a full-height invisible rectangle per bin
-    // so the tooltip also appears when the pointer is above the bar.
+    // Like D3, hovering above a bar shows its tooltip too.
     const hitBars = bars.map((bar) => ({
       ...bar,
-      x1: bar.x1,
-      x2: bar.x2,
       y1: 0,
       y2: chartHeight,
     }));
@@ -219,72 +215,48 @@ export const TanStackHistogramChart = ({
           labelY,
           lineY: lineYGlobal - top,
           lines,
-          nbOfLines: spaces.nbOfLines,
         };
       });
 
-    const annotationTextLines = sortedAnnotations.flatMap((annotation) => {
-      const prefix = `${formatX(annotation.value)} ${unit}`;
-      return annotation.lines.flatMap((line, index) => {
-        const y = annotation.labelY - top - 4 + index * ANNOTATION_LINE_HEIGHT;
-        if (index === 0 && line.startsWith(prefix)) {
-          const rest = line.slice(prefix.length);
-          return [
-            {
-              id: `${annotation.id}-prefix`,
-              x: xScale.domain()[0],
-              dx: 5 - marginLeft,
-              y,
-              text: prefix,
-              bold: true,
-            },
-            ...(rest
+    const annotationTextLines: TextLine[] = sortedAnnotations.flatMap(
+      (annotation) => {
+        const prefix = `${formatX(annotation.value)} ${unit}`;
+        return annotation.lines.map((line, index) => ({
+          id: `${annotation.id}-${index}`,
+          x: 5 - marginLeft,
+          y:
+            annotation.labelY -
+            top -
+            4 +
+            index * ANNOTATION_LINE_HEIGHT +
+            ANNOTATION_BASELINE_SHIFT,
+          fontSize: ANNOTATION_FONT_SIZE,
+          fill: theme.annotationColor,
+          halo: theme.backgroundColor,
+          runs:
+            index === 0 && line.startsWith(prefix)
               ? [
-                  {
-                    id: `${annotation.id}-rest`,
-                    x: xScale.domain()[0],
-                    dx:
-                      5 -
-                      marginLeft +
-                      estimateTextWidth(prefix, ANNOTATION_FONT_SIZE),
-                    y,
-                    text: rest,
-                    bold: false,
-                  },
+                  { text: prefix, fontWeight: 700 },
+                  { text: line.slice(prefix.length) },
                 ]
-              : []),
-          ];
-        }
-        return [
-          {
-            id: `${annotation.id}-line-${index}`,
-            x: xScale.domain()[0],
-            dx: 5 - marginLeft,
-            y,
-            text: line,
-            bold: false,
-          },
-        ];
-      });
-    });
+              : [{ text: line }],
+        }));
+      },
+    );
 
     return {
-      finite,
       domain,
       xScale,
       bins: data,
       bars,
       hitBars,
       yMax,
-      totalCount,
       left: marginLeft,
-      chartWidth,
       chartHeight,
       top,
       bottom,
       colorDomain,
       colorScale,
-      annotationSpace,
       sortedAnnotations,
       annotationTextLines,
     };
@@ -299,12 +271,14 @@ export const TanStackHistogramChart = ({
     unit,
     formatAxis,
     formatX,
+    theme.annotationColor,
+    theme.backgroundColor,
   ]);
 
   const definition = useMemo(() => {
     const yScale = scaleLinearD3().domain([0, prepared.yMax]);
-    // Pixel-positioned marks (labels, rules, annotations) are outside the
-    // count domain, so they use an identity y scale instead.
+    // Marks placed in pixels (labels, rules, annotations) use this scale
+    // instead of the count scale.
     const yPixelScale = scaleLinearD3().domain([prepared.chartHeight, 0]);
     const yTickCount = Math.max(
       Math.min(Math.round(prepared.chartHeight / TICK_MIN_HEIGHT), 4),
@@ -314,13 +288,61 @@ export const TanStackHistogramChart = ({
       yAsPercentage ? `${value}%` : formatY(value);
     // The D3 chart put the median block at the bottom of the 100px label area
     // (50% of it), below the min/max labels (10% of it).
-    const minMaxLabelY = prepared.chartHeight + 16;
     const medianLabelY = prepared.chartHeight + 56;
     const medianLineY = prepared.chartHeight + 50;
     const minX = prepared.domain[0];
     const maxX = prepared.domain[1];
-    const minLabel = t({ id: "histogram.min", message: "Min" });
-    const maxLabel = t({ id: "histogram.max", message: "Max" });
+    const minMaxLine = (
+      id: string,
+      x: number,
+      y: number,
+      text: string,
+      fill: string,
+      anchor: "start" | "end",
+    ): TextLine => ({
+      id,
+      x: prepared.xScale(x),
+      y: prepared.chartHeight + y,
+      runs: [{ text }],
+      fontSize: theme.labelFontSize,
+      fill,
+      anchor,
+      halo: theme.backgroundColor,
+    });
+    const minMaxLines = [
+      minMaxLine(
+        "min-value",
+        minX,
+        22,
+        `${formatX(minX)} ${unit}`,
+        theme.domainColor,
+        "start",
+      ),
+      minMaxLine(
+        "min-label",
+        minX,
+        38.8,
+        t({ id: "histogram.min", message: "Min" }),
+        theme.labelColor,
+        "start",
+      ),
+      minMaxLine(
+        "max-value",
+        maxX,
+        22,
+        `${formatX(maxX)} ${unit}`,
+        theme.domainColor,
+        "end",
+      ),
+      minMaxLine(
+        "max-label",
+        maxX,
+        38.8,
+        t({ id: "histogram.max", message: "Max" }),
+        theme.labelColor,
+        "end",
+      ),
+    ];
 
     return defineChart({
       marks: [
@@ -380,135 +402,6 @@ export const TanStackHistogramChart = ({
                 : []),
             ]
           : []),
-        decorative(
-          text(
-            [
-              {
-                id: "min-value",
-                x: minX,
-                y: minMaxLabelY,
-                text: `${formatX(minX)} ${unit}`,
-              },
-            ],
-            {
-              id: "histogram-min-value",
-              key: "id",
-              x: "x",
-              y: "y",
-              yScale: "yPixel",
-              text: "text",
-              anchor: "start",
-              fontSize: theme.labelFontSize,
-              fill: theme.domainColor,
-            },
-          ),
-        ),
-        decorative(
-          text(
-            [
-              {
-                id: "min-label",
-                x: minX,
-                y: minMaxLabelY + 18.8,
-                text: minLabel,
-              },
-            ],
-            {
-              id: "histogram-min-label",
-              key: "id",
-              x: "x",
-              y: "y",
-              yScale: "yPixel",
-              text: "text",
-              anchor: "start",
-              fontSize: theme.labelFontSize,
-              fill: theme.labelColor,
-            },
-          ),
-        ),
-        decorative(
-          text(
-            [
-              {
-                id: "max-value",
-                x: maxX,
-                y: minMaxLabelY,
-                text: `${formatX(maxX)} ${unit}`,
-              },
-            ],
-            {
-              id: "histogram-max-value",
-              key: "id",
-              x: "x",
-              y: "y",
-              yScale: "yPixel",
-              text: "text",
-              anchor: "end",
-              fontSize: theme.labelFontSize,
-              fill: theme.domainColor,
-            },
-          ),
-        ),
-        decorative(
-          text(
-            [
-              {
-                id: "max-label",
-                x: maxX,
-                y: minMaxLabelY + 18.8,
-                text: maxLabel,
-              },
-            ],
-            {
-              id: "histogram-max-label",
-              key: "id",
-              x: "x",
-              y: "y",
-              yScale: "yPixel",
-              text: "text",
-              anchor: "end",
-              fontSize: theme.labelFontSize,
-              fill: theme.labelColor,
-            },
-          ),
-        ),
-        ...prepared.annotationTextLines
-          .filter((line) => !line.bold)
-          .map((line) =>
-            decorative(
-              text([line], {
-                id: `histogram-annotation-${line.id}`,
-                key: "id",
-                x: "x",
-                y: "y",
-                yScale: "yPixel",
-                dx: (line) => line.dx,
-                text: "text",
-                anchor: "start",
-                fontSize: ANNOTATION_FONT_SIZE,
-                fill: theme.annotationColor,
-              }),
-            ),
-          ),
-        ...prepared.annotationTextLines
-          .filter((line) => line.bold)
-          .map((line) =>
-            decorative(
-              text([line], {
-                id: `histogram-annotation-bold-${line.id}`,
-                key: "id",
-                x: "x",
-                y: "y",
-                yScale: "yPixel",
-                dx: (line) => line.dx,
-                text: "text",
-                anchor: "start",
-                fontSize: ANNOTATION_FONT_SIZE,
-                fontWeight: 700,
-                fill: theme.annotationColor,
-              }),
-            ),
-          ),
         ...prepared.sortedAnnotations.map((annotation) =>
           decorative(
             link([annotation], {
@@ -561,8 +454,7 @@ export const TanStackHistogramChart = ({
             inset: 0,
           }),
         ),
-        // The dashed median rule must paint over the bars, as it did in the
-        // hand-built chart.
+        // Like D3, the median line paints over the bars.
         ...(medianValue != null && Number.isFinite(medianValue)
           ? [
               decorative(
@@ -627,6 +519,14 @@ export const TanStackHistogramChart = ({
               fontSize: theme.labelFontSize,
               fill: theme.axisLabelColor,
             },
+          ),
+        ),
+        // Like D3, labels sit above the lines, on a white outline.
+        decorative(textLines("histogram-min-max", minMaxLines)),
+        decorative(
+          textLines(
+            "histogram-annotation-labels",
+            prepared.annotationTextLines,
           ),
         ),
       ],

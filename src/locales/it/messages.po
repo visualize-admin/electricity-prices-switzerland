@@ -203,6 +203,7 @@ msgstr "Anno: {p}"
 #: src/components/detail-page/cantons-comparison-range-legacy.tsx
 #: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 #: src/components/detail-page/cantons-comparison-range-tanstack.tsx
+#: src/components/detail-page/cantons-comparison-range-tanstack.tsx
 msgid "detail.card.title.cantons.comparison"
 msgstr "Confronto tra cantoni"
 
@@ -215,6 +216,7 @@ msgstr "Componenti della tariffa"
 #: src/components/charts-generic/histogram/histogram.stories.tsx
 #: src/components/detail-page/price-distribution-histogram-legacy.tsx
 #: src/components/detail-page/price-distribution-histogram-legacy.tsx
+#: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 #: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 #: src/components/detail-page/price-distribution-histogram-tanstack.tsx
 msgid "detail.card.title.prices.distribution"

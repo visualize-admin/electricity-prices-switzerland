@@ -44,6 +44,11 @@ import { getLocalizedLabel, TranslationKey } from "src/domain/translation";
 import { EMPTY_ARRAY } from "src/lib/empty-array";
 import { useLocale } from "src/lib/use-locale";
 
+import {
+  OperatorsWithoutPricesHint,
+  useOperatorsWithoutPrices,
+} from "./operators-without-prices";
+
 const DOWNLOAD_ID: Download = "distribution";
 
 export const PriceDistributionHistograms = ({ id, entity }: SectionProps) => {
@@ -60,6 +65,11 @@ export const PriceDistributionHistograms = ({ id, entity }: SectionProps) => {
     },
     setQueryState,
   ] = useQueryStateEnergyPricesDetails();
+
+  const { operatorIds, operatorNames } = useOperatorsWithoutPrices({
+    id,
+    entity,
+  });
 
   const sortedPeriods = [...period].sort();
 
@@ -182,6 +192,10 @@ export const PriceDistributionHistograms = ({ id, entity }: SectionProps) => {
           </Box>
         </>
       )}
+      <OperatorsWithoutPricesHint
+        operatorIds={operatorIds}
+        operatorNames={operatorNames}
+      />
       {sortedPeriods.map((p) => (
         <Fragment key={p}>
           {/* When multiple periods are selected, show the period */}
@@ -353,8 +367,10 @@ const PriceDistributionHistogram = ({
               }))}
             aspectRatio={0.3}
             idPrefix={`price-distribution-${year}`}
-            ariaLabel="Price distribution in Switzerland"
-            ariaDescription="Histogram of all municipality prices. Selected entities and the Swiss median are annotated."
+            ariaLabel={t({
+              id: "detail.card.title.prices.distribution",
+              message: "Price distribution in Switzerland",
+            })}
           />
         </WithClassName>
       )}
