@@ -34,8 +34,9 @@ import {
 import { CHART_TOOLTIP_CLASS } from "src/themes/tooltip";
 
 import {
-  getChartHeight,
+  getDomainFraction,
   renderChartTooltipBody,
+  type SidedTooltipContent,
   type TooltipRow,
   useChartFrame,
 } from "./chart-shared";
@@ -100,6 +101,7 @@ const FOCUS_POINT_RADIUS = 2.5;
 const HIGHLIGHT_DOT_RADIUS = 5;
 const HIGHLIGHT_LABEL_GAP = 10;
 const RULER_LABEL_FONT_SIZE = 14;
+const RULER_LABEL_OFFSET = 16;
 
 const rowKey = (row: Row) => `${row.series}|${row.x}`;
 const identity = (series: string) => series;
@@ -180,7 +182,6 @@ const highlightLabel = (
     id: "highlight-label",
     channels: {},
     render: ({ scales, chart }) => {
-      // getHighlightLabelY works in plot coordinates (0 = top left of the plot).
       const toPlot = (x: Date, y: number) => ({
         x: scales.x.map(x) - chart.x,
         y: scales.y.map(y) - chart.y,
@@ -273,20 +274,14 @@ export const TanStackLineChart = ({
   const unitHeight = yAxisLabel ? UNIT_HEIGHT : 0;
   const marginTop = MARGIN_TOP - unitHeight;
   const height =
-    getChartHeight({
-      width,
-      aspectRatio: ASPECT_RATIO,
-      // Turns off the default 160px minimum, so the mini chart can be smaller.
-      minHeight: 0,
-      chrome: {
-        horizontal: LEFT_MARGIN_ESTIMATE + marginRight,
-        vertical: MARGIN_TOP + MARGIN_BOTTOM,
-      },
-    }) - unitHeight;
+    Math.max(1, width - LEFT_MARGIN_ESTIMATE - marginRight) * ASPECT_RATIO +
+    MARGIN_TOP +
+    MARGIN_BOTTOM -
+    unitHeight;
   const plotHeight = height - marginTop - MARGIN_BOTTOM;
   const maxXTicks = Math.max(MIN_X_TICKS, Math.floor(width / PX_PER_X_TICK));
   const yTickCount = Math.max(
-    Math.min(Math.floor(plotHeight / PX_PER_Y_TICK), MAX_Y_TICKS),
+    Math.min(plotHeight / PX_PER_Y_TICK, MAX_Y_TICKS),
     MIN_Y_TICKS,
   );
 
@@ -321,6 +316,10 @@ export const TanStackLineChart = ({
 
   const definition = useMemo(() => {
     const prepared = prepareRows(rows, medianSeries);
+    const xDomain = [
+      +prepared.xValues[0],
+      +prepared.xValues[prepared.xValues.length - 1],
+    ];
     const yScale = getYScale(prepared.validRows);
     const highlight = showHighlight
       ? getHighlight(rows, prepared.xValues, highlightX)
@@ -347,8 +346,9 @@ export const TanStackLineChart = ({
     // Marks are painted in this order, bottom to top.
     return defineChart({
       marks: [
-        lineMark("lines", prepared.mainRows),
+        // The operators paint over the median, as in D3.
         lineMark("median-line", prepared.medianRows, MEDIAN_DASH),
+        lineMark("lines", prepared.mainRows),
         dot(prepared.singlePointRows, {
           id: "single-points",
           x: "xValue",
@@ -444,6 +444,7 @@ export const TanStackLineChart = ({
                     format: formatYear,
                     fontSize: RULER_LABEL_FONT_SIZE,
                     fontWeight: 700,
+                    offset: RULER_LABEL_OFFSET,
                   },
                   strokeOpacity: 0,
                 },
@@ -456,7 +457,6 @@ export const TanStackLineChart = ({
         x: {
           scale: scaleTime,
           axis: {
-            // TanStack fades axes by default; we want them solid.
             line: { stroke: theme.axisLineColor, strokeOpacity: 1 },
             ticks: {
               ...(prepared.xValues.length <= maxXTicks
@@ -480,7 +480,7 @@ export const TanStackLineChart = ({
           axis: {
             line: false,
             ticks: {
-              count: yTickCount,
+              values: yScale.ticks(yTickCount),
               line: false,
               format: (value) => formatAxis(value),
             },
@@ -498,7 +498,6 @@ export const TanStackLineChart = ({
       margin: { top: marginTop, right: marginRight, bottom: MARGIN_BOTTOM },
       focus: interactive ? "group-x" : false,
       keyboard: interactive,
-      // Hovering anywhere snaps to the nearest year.
       maxFocusDistance: Number.POSITIVE_INFINITY,
       // The focus dots above replace the built-in ring.
       focusRing: false,
@@ -521,10 +520,17 @@ export const TanStackLineChart = ({
               return { x: first.x, y: followMouse ? pointer.y : first.y };
             },
             sticky: false,
-            placement: ["right", "left"],
-            offset: 12,
+            placement: "right",
+            offset: 0,
             sort: "visual",
-            content: tooltipContent,
+            content: (points: readonly Point[]): SidedTooltipContent => ({
+              ...tooltipContent(points),
+              // D3 opened the tooltip to the left in the right half of the plot.
+              side:
+                points[0] && getDomainFraction(+points[0].xValue, xDomain) < 0.5
+                  ? "right"
+                  : "left",
+            }),
           }
         : false,
       theme: {
@@ -591,7 +597,8 @@ export const TanStackLineChart = ({
           // still works.
           style={{ touchAction: "pan-y" }}
           renderTooltipBody={renderChartTooltipBody({
-            placementFromParent: true,
+            y: "middle",
+            maxWidth: width,
           })}
         />
       )}
