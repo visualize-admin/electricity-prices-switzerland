@@ -13,6 +13,10 @@ You can also check the
 
 Nothing yet.
 
+# 2.58.11 - 2026-12-08
+
+- Fix: the Sunshine CSV link in the footer points to the latest published Sunshine data instead of the energy-prices period, which is already 2027 while no 2027 Sunshine data exists yet (PELCOMDB-2825, #837)
+
 # 2.58.10 - 2026-12-02
 
 - Release 2.58.9 again with the German and Italian translations updated from Accent: its Docker image was not published because those locale files were behind Accent, so the `pnpm locales:export` check in the publish workflow failed
