@@ -1,13 +1,19 @@
-import { Box, Typography, useTheme } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import {
+  type ChartLayoutOptions,
+  type ChartTooltipContent,
   type ChartValue,
   createMark,
   type MarkScene,
+  type SceneLabel,
   type SceneNode,
 } from "@tanstack/charts";
 
 import { TooltipPlacement } from "src/components/charts-generic/interaction/tooltip";
-import { TooltipCard } from "src/components/charts-generic/interaction/tooltip-box";
+import {
+  mkTranslation,
+  TooltipCard,
+} from "src/components/charts-generic/interaction/tooltip-box";
 import {
   LegendItem,
   LegendSymbol,
@@ -17,45 +23,11 @@ import { estimateTextWidth } from "src/lib/estimate-text-width";
 import { useResizeObserver } from "src/lib/use-resize-observer";
 
 import type { ChartTooltipBodyRenderContext } from "@tanstack/charts/react/tooltip";
-import type { ReactNode } from "react";
 
-/**
- * Shared plumbing for the TanStack charts. Charts own scales, marks and
- * interaction; this module owns the app-specific presentation seam:
- * measured width, theme tokens and the MUI tooltip card.
- */
 export const useChartFrame = () => {
   const [ref, width] = useResizeObserver<HTMLDivElement>();
   const theme = useChartTheme();
   return { ref, width: Math.max(0, width), theme };
-};
-
-/**
- * Height is a product decision, not something the chart can infer. `chrome`
- * reserves fixed vertical space (axis titles, tick labels) and fixed
- * horizontal space (margins) so the *plot* keeps its aspect ratio instead of
- * the whole surface: `height = (width - horizontal) * aspectRatio + vertical`.
- */
-export const getChartHeight = ({
-  width,
-  aspectRatio,
-  minHeight = 160,
-  maxHeight,
-  chrome,
-}: {
-  width: number;
-  aspectRatio: number;
-  minHeight?: number;
-  maxHeight?: number;
-  chrome?: { horizontal?: number; vertical?: number };
-}) => {
-  const naturalHeight =
-    Math.max(1, width - (chrome?.horizontal ?? 0)) * aspectRatio +
-    (chrome?.vertical ?? 0);
-  return Math.min(
-    maxHeight ?? Number.POSITIVE_INFINITY,
-    Math.max(minHeight, naturalHeight),
-  );
 };
 
 /** First tick label starts at the tick, last one ends at it, as in D3. */
@@ -65,17 +37,14 @@ export const getTickAnchor = (
 ): "start" | "middle" | "end" =>
   index === 0 ? "start" : index === count - 1 ? "end" : "middle";
 
-/** Mirrors the D3 axis' tick count heuristic. */
+/** D3's tick count, not rounded: pass it to `scale.ticks()`, not `ticks.count`. */
 export const getTickCount = (
   plotWidth: number,
   domain: [number, number],
   format: (value: number) => string,
 ) => {
   const maxLabelWidth = estimateTextWidth(format(domain[1]));
-  return Math.max(
-    2,
-    Math.min(10, Math.floor(plotWidth / (maxLabelWidth + 40))),
-  );
+  return Math.min(10, plotWidth / (maxLabelWidth + 40));
 };
 
 /** Width of the longest category label plus a 10px gap, as in D3. */
@@ -84,7 +53,7 @@ export const getCategoryLabelWidth = (values: readonly string[]) =>
     ? Math.max(...values.map((value) => estimateTextWidth(value, 12))) + 10
     : 0;
 
-/** A horizontal guide that spans the whole chart surface, not just the plot. */
+/** Unlike ruleY, spans the whole chart including the margins. */
 export const fullWidthRuleY = (
   data: readonly { id: string; y: ChartValue }[],
   options: {
@@ -96,62 +65,171 @@ export const fullWidthRuleY = (
     dy?: number;
   },
 ) =>
-  createMark<{ id: string; y: ChartValue }, never, ChartValue>(
-    ({ markIndex }) => {
-      const id = options.id ?? `full-width-rule-y-${markIndex}`;
-      return {
-        id,
-        channels: {
-          y: { scale: "y", values: data.map((datum) => datum.y) },
-        },
-        render: ({ scales, surface }) => {
-          const yScale = scales.y;
-          return {
-            nodes: [
-              {
-                kind: "group",
-                key: id,
-                className: "ts-chart__rule ts-chart__rule-y",
-                ariaHidden: true,
-                children: data.map((datum) => {
-                  const y = yScale.map(datum.y) + (options.dy ?? 0);
-                  return {
-                    kind: "rule",
-                    key: `${id}:${datum.id}`,
-                    x1: 0,
-                    x2: surface.width,
-                    y1: y,
-                    y2: y,
-                    style: {
-                      stroke: options.stroke,
-                      strokeOpacity: options.strokeOpacity ?? 1,
-                      strokeWidth: options.strokeWidth ?? 1,
-                    },
-                  };
-                }),
-              },
-            ],
+  createMark<{ id: string; y: ChartValue }, never, ChartValue>(() => {
+    const id = options.id;
+    return {
+      id,
+      channels: {
+        y: { scale: "y", values: data.map((datum) => datum.y) },
+      },
+      render: ({ scales, surface }) => {
+        const yScale = scales.y;
+        return {
+          nodes: [
+            {
+              kind: "group",
+              key: id,
+              className: "ts-chart__rule ts-chart__rule-y",
+              ariaHidden: true,
+              children: data.map((datum) => {
+                const y = yScale.map(datum.y) + (options.dy ?? 0);
+                return {
+                  kind: "rule",
+                  key: `${id}:${datum.id}`,
+                  x1: 0,
+                  x2: surface.width,
+                  y1: y,
+                  y2: y,
+                  style: {
+                    stroke: options.stroke,
+                    strokeOpacity: options.strokeOpacity ?? 1,
+                    strokeWidth: options.strokeWidth ?? 1,
+                  },
+                };
+              }),
+            },
+          ],
+        };
+      },
+    };
+  });
+
+type TextRun = { text: string; fontWeight?: number };
+
+export type TextLine = {
+  id: string;
+  x: number;
+  y: number;
+  runs: TextRun[];
+  fontSize: number;
+  fill: string;
+  anchor?: "start" | "end";
+  /** Color of a 3px outline behind the text, like D3's annotation labels. */
+  halo?: string;
+};
+
+let measureContext: CanvasRenderingContext2D | null | undefined;
+
+// Advance width, spaces included: where SVG starts the next run. TanStack's
+// own measureText only returns the painted glyph box.
+const measureTextWidth = (
+  layout: ChartLayoutOptions,
+  text: string,
+  fontSize: number,
+  fontWeight = 400,
+) => {
+  measureContext ??=
+    typeof CanvasRenderingContext2D === "undefined"
+      ? null
+      : document.createElement("canvas").getContext("2d");
+  if (!measureContext) return estimateTextWidth(text, fontSize);
+  measureContext.font = `${fontWeight} ${fontSize}px ${
+    layout.typography?.fontFamily ?? "sans-serif"
+  }`;
+  return measureContext.measureText(text).width;
+};
+
+/**
+ * Text lines that mix bold and regular runs, positioned in plot pixels with
+ * an SVG text baseline. TanStack's text mark can't mix weights, so the runs
+ * are placed one after the other by their advance width.
+ */
+export const textLines = (id: string, lines: readonly TextLine[]) =>
+  createMark<never, ChartValue, ChartValue>(() => ({
+    id,
+    channels: {},
+    render: ({ chart, layout }) => {
+      const labels = lines.flatMap((line) => {
+        const width =
+          line.anchor === "end"
+            ? line.runs.reduce(
+                (sum, run) =>
+                  sum +
+                  measureTextWidth(
+                    layout,
+                    run.text,
+                    line.fontSize,
+                    run.fontWeight,
+                  ),
+                0,
+              )
+            : 0;
+        let x = chart.x + line.x - width;
+        return line.runs.flatMap((run, index) => {
+          // SVG drops leading spaces, so skip them by moving x instead.
+          const text = run.text.trimStart();
+          x += measureTextWidth(
+            layout,
+            run.text.slice(0, run.text.length - text.length),
+            line.fontSize,
+            run.fontWeight,
+          );
+          if (!text) return [];
+          const label = {
+            line,
+            node: {
+              kind: "label",
+              key: `${id}:${line.id}:${index}`,
+              x,
+              y: chart.y + line.y,
+              text,
+              anchor: "start",
+              baseline: "auto",
+              fontSize: line.fontSize,
+              fontWeight: run.fontWeight ?? 400,
+              ariaHidden: true,
+            } satisfies Omit<SceneLabel, "style">,
           };
-        },
-      };
+          x += measureTextWidth(layout, text, line.fontSize, run.fontWeight);
+          return [label];
+        });
+      });
+      // SVG text has no paint order here: outlines first, then all text.
+      const halos: SceneLabel[] = labels.flatMap(({ line, node }) =>
+        line.halo
+          ? [
+              {
+                ...node,
+                key: `${node.key}:halo`,
+                style: {
+                  fill: "none",
+                  stroke: line.halo,
+                  strokeWidth: 3,
+                  lineJoin: "round",
+                },
+              },
+            ]
+          : [],
+      );
+      const texts: SceneLabel[] = labels.map(({ line, node }) => ({
+        ...node,
+        style: { fill: line.fill },
+      }));
+      return { nodes: [...halos, ...texts] };
     },
-  );
+  }));
+
+// The D3 annotation line ends 8px below the plot.
+const MEDIAN_LINE_OVERHANG = 8;
 
 type MedianAnnotationDatum = {
   id: string;
-  /** Bold value and unit, matching the hand-built annotation label. */
   prefix: string;
-  /** Normal-weight explanation after the value. */
   suffix: string;
   value: number;
 };
 
-/**
- * The hand-built median annotation is not plain text: a bold value/unit is
- * followed by a normal-weight label, with a dashed underline and a downward
- * arrow over the median rule. TanStack's text mark cannot mix weights in one
- * label, so this custom mark paints the two runs and the annotation chrome.
- */
+/** D3's median annotation: bold value, label, dashed line and arrow. */
 export const medianAnnotation = (
   data: MedianAnnotationDatum[],
   options: {
@@ -160,24 +238,21 @@ export const medianAnnotation = (
     fill: string;
     lineColor: string;
     underlineColor: string;
-    haloColor?: string;
-    haloWidth?: number;
   },
 ) =>
-  createMark<MedianAnnotationDatum, ChartValue, ChartValue>(({ markIndex }) => {
-    const id = options.id ?? `median-annotation-${markIndex}`;
+  createMark<MedianAnnotationDatum, ChartValue, ChartValue>(() => {
+    const id = options.id;
     return {
       id,
       channels: {},
-      render: ({ scales, chart }) => {
+      render: ({ scales, chart, layout }) => {
         const labels = data.flatMap((datum) => {
           const annotationX = 5;
           const annotationY = 8.5;
           const underlineY = annotationY + 4.5;
           const suffixX =
             annotationX +
-            estimateTextWidth(datum.prefix, options.fontSize) +
-            estimateTextWidth(" ", options.fontSize);
+            measureTextWidth(layout, `${datum.prefix} `, options.fontSize, 700);
           const base = {
             kind: "label" as const,
             y: annotationY,
@@ -219,7 +294,7 @@ export const medianAnnotation = (
               x1: medianX,
               x2: medianX,
               y1: underlineY,
-              y2: chart.y,
+              y2: chart.y + chart.height + MEDIAN_LINE_OVERHANG,
               style: {
                 stroke: options.lineColor,
                 strokeWidth: 1,
@@ -243,8 +318,8 @@ export const medianAnnotation = (
               fontWeight: run.fontWeight,
               style: {
                 fill: "none",
-                stroke: options.haloColor ?? "#ffffff",
-                strokeWidth: options.haloWidth ?? 3,
+                stroke: "#ffffff",
+                strokeWidth: 3,
                 lineJoin: "round" as const,
               },
             })),
@@ -284,10 +359,7 @@ type AnnotationTriangleDatum = {
   height?: number;
 };
 
-/**
- * The hand-built annotation markers end in a small downward triangle. TanStack
- * has no triangle primitive, so this emits the same closed area path.
- */
+/** TanStack has no triangle primitive. */
 export const annotationTriangleMark = (
   data: AnnotationTriangleDatum[],
   yScaleId = "y",
@@ -301,10 +373,7 @@ export const annotationTriangleMark = (
         y: { scale: yScaleId, values: data.map((datum) => datum.y) },
       },
       render: ({ scales }) => {
-        // `scales` is keyed by scale id, not by channel. Histograms bind the
-        // annotation to the pixel scale (`yPixel`), so reading `scales.y`
-        // would map through the count domain and place the triangle far
-        // outside the chart.
+        // Keyed by scale id: the histogram uses `yPixel`, not `y`.
         const xScale = scales.x;
         const yScale = scales[yScaleId];
         return {
@@ -345,116 +414,40 @@ export type TooltipRow = {
   active?: boolean;
 };
 
+type TooltipSide = TooltipPlacement["x"];
+
+/** Tooltip content plus the side D3 would open the tooltip on. */
+export type SidedTooltipContent = ChartTooltipContent & { side?: TooltipSide };
+
+/**
+ * D3's rule for points near the plot edges: in the left or right fifth the
+ * tooltip opens away from the edge. `fraction` is the point's position in the
+ * plot, from 0 (left) to 1 (right).
+ */
+export const getTooltipSide = (fraction: number): TooltipSide =>
+  fraction < 0.2 ? "right" : fraction > 0.8 ? "left" : "center";
+
+export const getDomainFraction = (
+  value: number,
+  [min, max]: readonly number[],
+) => (max > min ? (value - min) / (max - min) : 0.5);
+
 export const ChartTooltipCard = ({
   title,
-  titleColor,
   rows,
   placement = { x: "center", y: "top" },
-  placementFromParent = false,
   legendRows = false,
-  footer,
 }: {
   title?: string;
-  /** Optional series swatch rendered next to the title (single-series tooltip). */
-  titleColor?: string;
   rows: readonly TooltipRow[];
   placement?: TooltipPlacement;
-  /**
-   * Follow the placement chosen by the TanStack tooltip (`data-placement` on
-   * its portal element) instead of the fixed card placement. Used by the line
-   * charts, whose tooltip flips between the right and left side of the point.
-   */
-  placementFromParent?: boolean;
-  /** Draw colored rows with the D3 legend item (same spacing as D3 tooltips). */
   legendRows?: boolean;
-  footer?: ReactNode;
 }) => {
-  const paper = useTheme().palette.background.paper;
   return (
-    <TooltipCard
-      placement={placementFromParent ? { x: "center", y: "middle" } : placement}
-      sx={
-        placementFromParent
-          ? {
-              // The card placement above deliberately draws no triangle; the
-              // TanStack tooltip owns the final side, so mirror its arrow.
-              "&::before": { borderWidth: 0 },
-              '[data-placement="right"] &::before': {
-                left: "-8px",
-                right: "unset",
-                bottom: "unset",
-                top: "calc(50% - 8px)",
-                borderWidth: "8px 8px 8px 0",
-                borderTopColor: "transparent",
-                borderRightColor: paper,
-                borderBottomColor: "transparent",
-                borderLeftColor: "transparent",
-              },
-              '[data-placement="left"] &::before': {
-                left: "100%",
-                right: "unset",
-                bottom: "unset",
-                top: "calc(50% - 8px)",
-                borderWidth: "8px 0 8px 8px",
-                borderTopColor: "transparent",
-                borderRightColor: "transparent",
-                borderBottomColor: "transparent",
-                borderLeftColor: paper,
-              },
-              '[data-placement="top"] &::before': {
-                left: "calc(50% - 8px)",
-                right: "unset",
-                bottom: "-8px",
-                top: "unset",
-                borderWidth: "8px 8px 0 8px",
-                borderTopColor: paper,
-                borderRightColor: "transparent",
-                borderBottomColor: "transparent",
-                borderLeftColor: "transparent",
-              },
-              // Corner arrows, as in the D3 tooltip, for a tooltip that sits
-              // above the point but shifted to one side near the chart edge.
-              '[data-placement="top-left"] &::before': {
-                left: "calc(100% - 16px)",
-                right: "unset",
-                bottom: "-8px",
-                top: "unset",
-                borderWidth: "8px",
-                borderTopColor: paper,
-                borderRightColor: paper,
-                borderBottomColor: "transparent",
-                borderLeftColor: "transparent",
-              },
-              '[data-placement="top-right"] &::before': {
-                left: 0,
-                right: "unset",
-                bottom: "-8px",
-                top: "unset",
-                borderWidth: "8px",
-                borderTopColor: paper,
-                borderRightColor: "transparent",
-                borderBottomColor: "transparent",
-                borderLeftColor: paper,
-              },
-              '[data-placement="bottom"] &::before': {
-                left: "calc(50% - 8px)",
-                right: "unset",
-                bottom: "unset",
-                top: "-8px",
-                borderWidth: "0 8px 8px 8px",
-                borderTopColor: "transparent",
-                borderRightColor: "transparent",
-                borderBottomColor: paper,
-                borderLeftColor: "transparent",
-              },
-            }
-          : undefined
-      }
-    >
+    <TooltipCard placement={placement}>
       <Box display="flex" flexDirection="column" gap={0.25}>
         {title && (
           <Box alignItems="center" display="flex" gap="0.375rem">
-            {titleColor && <LegendSymbol color={titleColor} symbol="square" />}
             <Typography variant="caption" fontWeight={700} display="block">
               {title}
             </Typography>
@@ -493,21 +486,41 @@ export const ChartTooltipCard = ({
             </Typography>
           </Box>
         ))}
-        {footer}
       </Box>
     </TooltipCard>
   );
 };
 
-/** Renders TanStack tooltip content with the app's tooltip card. */
+/**
+ * TanStack can't pick the tooltip side per point. Charts pass the side in the
+ * content, TanStack places an empty box at the anchor (`placement: "right",
+ * offset: 0`), and the card moves itself from there like D3's tooltip.
+ */
 export const renderChartTooltipBody =
-  ({ placementFromParent = false }: { placementFromParent?: boolean } = {}) =>
-  ({ content }: ChartTooltipBodyRenderContext) =>
-    typeof content === "string" ? null : (
-      <ChartTooltipCard
-        title={content.title}
-        rows={content.rows as TooltipRow[]}
-        placementFromParent={placementFromParent}
-        legendRows
-      />
+  ({ y = "top", maxWidth }: { y?: TooltipPlacement["y"]; maxWidth: number }) =>
+  ({ content }: ChartTooltipBodyRenderContext) => {
+    if (typeof content === "string") return null;
+    const placement: TooltipPlacement = {
+      x: (content as SidedTooltipContent).side ?? "center",
+      y,
+    };
+    return (
+      <Box sx={{ position: "relative", width: 0, height: 0 }}>
+        <Box
+          sx={{
+            position: "absolute",
+            width: "max-content",
+            maxWidth,
+            transform: mkTranslation(placement),
+          }}
+        >
+          <ChartTooltipCard
+            title={content.title}
+            rows={content.rows as TooltipRow[]}
+            placement={placement}
+            legendRows
+          />
+        </Box>
+      </Box>
     );
+  };
