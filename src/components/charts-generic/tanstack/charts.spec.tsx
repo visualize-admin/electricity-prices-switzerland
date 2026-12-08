@@ -150,7 +150,9 @@ describe("TanStack chart stories", () => {
     expect(fills[0]).toBe("#909ECC");
     expect(fills[1]).toBe("#91C34A");
     expect(
-      container.querySelector('[data-ts-key^="median-rule"]'),
+      container.querySelector(
+        '[data-ts-key^="median-label"][data-ts-key$=":connector"]',
+      ),
     ).not.toBeNull();
     expect(
       container.querySelector('[data-ts-key^="median-label"]')?.textContent,
