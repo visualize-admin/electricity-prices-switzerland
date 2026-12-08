@@ -11,6 +11,7 @@ import { Link, SxProps } from "@mui/material";
 
 import { useMatomo } from "src/domain/analytics";
 import { useQueryStateEnergyPricesMap } from "src/domain/query-states";
+import { runtimeEnv } from "src/env/runtime";
 import { useLocale } from "src/lib/use-locale";
 
 import { HelpDialog } from "./info-dialog";
@@ -169,7 +170,7 @@ export const Footer = ({ sx }: { sx?: SxProps }) => {
         </Link>
 
         <Link
-          href={`/api/sunshine-data-export?period=${period}&locale=${locale}`}
+          href={`/api/sunshine-data-export?period=${runtimeEnv.SUNSHINE_CURRENT_PERIOD}&locale=${locale}`}
         >
           <FooterSectionButton
             iconName="download"
