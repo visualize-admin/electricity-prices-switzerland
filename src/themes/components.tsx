@@ -10,6 +10,7 @@ import { IconChevronDown } from "src/icons/ic-chevron-down";
 
 import { palette } from "./palette";
 import { shadows } from "./shadows";
+import { CHART_TOOLTIP_CLASS } from "./tooltip";
 import { typography } from "./typography";
 
 const NativeSelectIcon = (props: $IntentionalAny) => {
@@ -724,6 +725,12 @@ export const components = (theme: Theme): Components => ({
 
         fieldset {
           border: none;
+        }
+
+        /* The TanStack tooltip host is a popover; its UA overflow: auto
+           would clip the card shadow and add scrollbars for the triangle. */
+        .${CHART_TOOLTIP_CLASS} {
+          overflow: visible;
         }
   
         @font-face {

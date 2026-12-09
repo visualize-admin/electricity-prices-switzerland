@@ -1,21 +1,43 @@
 import { PriceEvolutionLineCharts as PriceEvolutionLineChartsComponent } from "src/components/detail-page/price-evolution-line-chart";
-import { detailsPriceComponents } from "src/domain/data";
+import type { PriceComponent } from "src/domain/data";
+import {
+  priceEvolutionObservations,
+  priceEvolutionSinglePoint,
+} from "src/mocks/charts";
 
-import { data } from "./price-evolution-line-chart.mock";
+// The shared mock records the total price. Other price components have the
+// same shape in production, so the story only renders the component it has.
+const priceComponents: PriceComponent[] = ["total"];
 
-export const PriceEvolutionLineCharts = () => {
-  return (
-    <PriceEvolutionLineChartsComponent
-      observations={data.observations}
-      entity={data.entity}
-      priceComponents={detailsPriceComponents}
-    />
-  );
-};
+export const PriceEvolutionLineCharts = () => (
+  <PriceEvolutionLineChartsComponent
+    observations={priceEvolutionObservations}
+    entity="municipality"
+    priceComponents={priceComponents}
+  />
+);
+
+export const SinglePoint = () => (
+  <PriceEvolutionLineChartsComponent
+    observations={priceEvolutionSinglePoint}
+    entity="municipality"
+    priceComponents={priceComponents}
+  />
+);
+
+export const MiniHighlight = () => (
+  <PriceEvolutionLineChartsComponent
+    observations={priceEvolutionObservations}
+    entity="municipality"
+    priceComponents={priceComponents}
+    mini
+    highlightYear={2027}
+  />
+);
 
 const meta = {
   component: PriceEvolutionLineChartsComponent,
-  title: "charts/PriceEvolutionLineCharts",
+  title: "Charts/PriceEvolutionLineCharts",
 };
 
 export default meta;

@@ -28,7 +28,11 @@ export const AxisWidthLinear = ({ hideLabel }: AxisWidthLinearProps = {}) => {
   const xAxisRef = useRef<SVGGElement>(null);
 
   const formatValue = (d: NumberValue, _i: number) => formatAxis(Number(d));
-  const plotHeight = chartHeight + (margins.annotations ?? 0);
+  // `margins.annotations` is annotation bookkeeping (the stacked-bar state
+  // reuses it to place the median guide), not extra plot area. Including it
+  // here made the vertical grid lines twice as tall as the chart and overflow
+  // into the following content.
+  const plotHeight = chartHeight;
 
   const mkAxis = (g: Selection<SVGGElement, unknown, null, undefined>) => {
     const maxLabelLength = estimateTextWidth(
